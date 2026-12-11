@@ -1,0 +1,297 @@
+// Zona de mayores: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes
+// que manda Daniel, se ve qué celebrar y qué practicar juntos, y se corrige la hoja escrita.
+import { h, tap } from '../ui/dom';
+import { button, screen, show, topBar } from '../ui/common';
+import { store } from '../store';
+import { familyCode } from '../api';
+import { SKILLS, itemKey, LEVELS } from '../music/curriculum';
+import { dayOf, getItem, mastered, currentLevel, type State } from '../state';
+import { cachedHomework, loadHomework, saveHomework, type Homework } from '../homework';
+import { loadPieces } from '../pieces';
+import { renderScore } from '../ui/staff';
+import { fullName, nameOf, teacherLabel, valvesTag } from '../games/words';
+import { midi, parseNote } from '../music/notes';
+import { a4, setA4 } from '../audio/listen';
+import { setVoice, voiceOn } from '../speech';
+import { inicio } from './inicio';
+import { perfiles } from './perfiles';
+
+const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
+const CHROMATIC_DOWN = 'Sib4 Lab4 Solb4 Mib4 Reb4'.split(' ');
+const LOW = 'Si3 Sib3 La3 Lab3 Sol3 Fa#3'.split(' ');
+
+/** Puerta sencilla: mantener pulsado. Suficiente para que una niña no entre sin querer. */
+export function familia(): void {
+  const hold = h('button', { class: 'btn', style: 'min-width:320px' }, 'Mantén pulsado 2 segundos');
+  let t = 0;
+  hold.addEventListener('pointerdown', () => {
+    hold.textContent = 'Un poco más…';
+    t = window.setTimeout(() => void panel(), 1600);
+  });
+  const cancel = () => {
+    clearTimeout(t);
+    hold.textContent = 'Mantén pulsado 2 segundos';
+  };
+  hold.addEventListener('pointerup', cancel);
+  hold.addEventListener('pointerleave', cancel);
+  show(screen(topBar('Zona de mayores', () => void inicio()), h('div', { class: 'centro-col' }, h('h1', {}, 'Solo para mayores'), h('p', {}, 'Deberes de la semana, resumen y ajustes.'), hold)), () => clearTimeout(t));
+}
+
+const weekDays = () => Array.from({ length: 7 }, (_, i) => dayOf(Date.now() - i * 86400000));
+
+function summary(st: State) {
+  const days = weekDays();
+  const sessions = days.reduce((s, d) => s + (st.sessionsByDay[d] ?? 0), 0);
+  const minutes = Math.round(days.reduce((s, d) => s + (st.secondsByDay[d] ?? 0), 0) / 60);
+  const activeDays = days.filter((d) => st.sessionsByDay[d]).length;
+  const weekAgo = Date.now() - 7 * 86400000;
+  const entries = Object.entries(st.items).filter(([k]) => SKILLS.some((s) => k.endsWith('|' + s)));
+  const celebrate = entries.filter(([k, it]) => it.lastTs > weekAgo && (mastered(st, k) || it.streak >= 3)).map(([k]) => k.split('|')[0]);
+  const practise = entries
+    .filter(([, it]) => it.lastTs > weekAgo - 7 * 86400000 && it.wrong > 0 && it.streak < 2)
+    .sort((a, b) => b[1].wrong / (b[1].right + 1) - a[1].wrong / (a[1].right + 1))
+    .slice(0, 6);
+  return { sessions, minutes, activeDays, celebrate: [...new Set(celebrate)], practise };
+}
+
+const SKILL_WORD: Record<string, string> = { leer: 'leerla', pistones: 'sus pistones', colocar: 'escribirla' };
+
+async function panel(): Promise<void> {
+  const p = store.profile!;
+  await store.pull();
+  const st = store.state;
+  const sum = summary(st);
+  const known = st.introduced;
+  const body = h('div', { class: 'mayores', style: 'flex:1;min-height:0;padding:4px' });
+  show(screen(topBar(`Zona de mayores · ${p.nick}`, () => void inicio()), body));
+
+  // ── Esta semana ──
+  const twoToPractise = [...new Set(sum.practise.map(([k]) => k.split('|')[0]))].slice(0, 2);
+  const confusion = sum.practise.map(([k, it]) => {
+    const worst = Object.entries(it.confusedWith).sort((a, b) => b[1] - a[1])[0];
+    return worst ? `${nameOf(k.split('|')[0])} (${SKILL_WORD[k.split('|')[1]]}): suele responder «${worst[0]}»` : '';
+  }).filter(Boolean).slice(0, 3);
+  const week = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Esta semana'),
+    h('p', {}, sum.sessions ? `${sum.sessions} ${sum.sessions === 1 ? 'sesión' : 'sesiones'} en ${sum.activeDays} ${sum.activeDays === 1 ? 'día' : 'días'}, unos ${sum.minutes} minutos. Ha tocado con la trompeta al terminar ${st.played} ${st.played === 1 ? 'vez' : 'veces'} en total.` : 'Todavía no ha jugado esta semana.'),
+    h('p', {}, h('b', {}, 'Para celebrar: '), sum.celebrate.length ? `ya se sabe ${sum.celebrate.map(nameOf).join(', ')}. Díselo con detalle: «te he visto sacar ${nameOf(sum.celebrate[0])} a la primera».` : 'el simple hecho de ponerse. Elogia el esfuerzo, no el resultado.'),
+    h('p', {}, h('b', {}, 'Para practicar juntos (2 minutos, con la trompeta): '), twoToPractise.length ? `${twoToPractise.map((n) => `${fullName(n, known)} (pistones ${valvesTag(n)})`).join(' y ')}. Que la diga, ponga los dedos sin soplar y luego la toque.` : `va por «${currentLevel(st).title}». Pídele que te enseñe las notas que ya conoce.`),
+    confusion.length ? h('p', {}, h('b', {}, 'Dónde se lía: '), confusion.join('; ') + '.') : null,
+    h('p', { style: 'opacity:.75' }, 'La app no corrige embocadura, respiración ni sonido: eso es cosa de Daniel. Diez minutos de trompeta valen más que veinte de pantalla.'),
+  );
+
+  // ── Deberes ──
+  const hw: Homework = (await loadHomework(p.id)) ?? cachedHomework(p.id) ?? { text: '', notes: [] };
+  const selected = new Set(hw.notes);
+  const text = h('input', { class: 'campo', style: 'width:100%;text-align:left;font-size:20px', placeholder: 'Lo que ha mandado Daniel (p. ej. «Escala cromática en blancas»)', value: hw.text ?? '' });
+  const chips = (ids: string[]) => h('div', { class: 'chips' }, ...ids.map((id) => {
+    const b = h('button', { class: `nota-chip${selected.has(id) ? ' sel' : ''}` }, fullName(id, [...CHROMATIC_UP, ...LOW]));
+    tap(b, () => {
+      if (selected.has(id)) selected.delete(id);
+      else selected.add(id);
+      b.classList.toggle('sel', selected.has(id));
+    });
+    return b;
+  }));
+  const pieces = await loadPieces();
+  const pieceSel = h('select', { class: 'campo', style: 'width:100%;font-size:20px;text-align:left' }, h('option', { value: '' }, 'Sin partitura'));
+  for (const pc of pieces) {
+    pieceSel.append(h('option', { value: pc.id, selected: hw.piece === pc.id && hw.from === undefined }, `${pc.title} — ${pc.subtitle}`));
+    for (const s of pc.sections ?? []) pieceSel.append(h('option', { value: `${pc.id}|${s.from}|${s.to}`, selected: hw.piece === pc.id && hw.from === s.from }, `${pc.title} · ${s.name}`));
+  }
+  const tempo = h('input', { type: 'number', class: 'campo', style: 'width:130px;font-size:20px', min: 40, max: 120, value: hw.tempo ?? 60 });
+  const saved = h('span', { style: 'font-weight:800;color:#1f8a70' });
+  const preset = (label: string, ids: string[]) => button(label, () => {
+    ids.forEach((i) => selected.add(i));
+    void panel();
+    void saveHomework(p.id, collect());
+  }, 'claro peque');
+  const collect = (): Homework => {
+    const [piece, from, to] = pieceSel.value.split('|');
+    const order = [...LOW].reverse().concat(CHROMATIC_UP, CHROMATIC_DOWN);
+    return {
+      text: text.value.trim(),
+      notes: [...selected].sort((a, b) => order.indexOf(a) - order.indexOf(b)),
+      ...(piece ? { piece, tempo: Number(tempo.value) || 60 } : {}),
+      ...(from !== undefined ? { from: Number(from), to: Number(to) } : {}),
+    };
+  };
+  const homework = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Deberes de esta semana'),
+    h('p', {}, 'Aparecen arriba del todo en la pantalla de la niña y no dependen del mapa. Si eliges notas que aún no conoce, el gato se las presenta de tres en tres.'),
+    text,
+    h('p', { style: 'margin-top:12px' }, h('b', {}, 'Notas (subiendo, con sostenidos)')), chips(CHROMATIC_UP),
+    h('p', {}, h('b', {}, 'Bajando, con bemoles')), chips(CHROMATIC_DOWN),
+    h('p', {}, h('b', {}, 'Graves')), chips(LOW),
+    h('div', { class: 'chips' }, preset('+ Cromática subiendo', CHROMATIC_UP), preset('+ Cromática bajando', CHROMATIC_DOWN)),
+    h('p', {}, h('b', {}, 'Partitura para seguir y tocar')), pieceSel,
+    h('p', { style: 'margin-top:10px' }, 'Velocidad (negras por minuto): ', tempo),
+    h('div', { class: 'chips', style: 'margin-top:14px;align-items:center' },
+      button('Guardar deberes', async () => {
+        await saveHomework(p.id, collect()).then(() => (saved.textContent = 'Guardado.'), () => (saved.textContent = 'Guardado en este dispositivo; se subirá con conexión.'));
+      }, 'peque'),
+      button('Quitar deberes', async () => {
+        await saveHomework(p.id, null).catch(() => undefined);
+        void panel();
+      }, 'claro peque'),
+      saved,
+    ),
+  );
+
+  // ── Nota por nota ──
+  const rows = known
+    .slice()
+    .sort((a, b) => midi(parseNote(a)) - midi(parseNote(b)))
+    .map((n) => h('tr', {}, h('td', {}, `${fullName(n, known)} `, h('span', { style: 'opacity:.6;font-weight:600' }, teacherLabel(n))), ...SKILLS.map((sk) => {
+      const key = itemKey(n, sk);
+      const it = getItem(st, key);
+      const level = mastered(st, key) ? 3 : it.streak >= 2 || it.box >= 3 ? 2 : it.right + it.wrong > 0 ? 1 : 0;
+      return h('td', {}, h('span', { class: `estado-chip e${level}`, title: `${it.right} aciertos, ${it.wrong} fallos` }, ['–', 'aprendiendo', 'la saca', 'dominada'][level]));
+    })));
+  const table = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Nota por nota'),
+    known.length
+      ? h('table', {}, h('tr', {}, h('th', {}, 'Nota'), h('th', {}, 'Leerla'), h('th', {}, 'Pistones'), h('th', {}, 'Escribirla')), ...rows)
+      : h('p', {}, 'Aún no ha empezado.'),
+    h('p', { style: 'opacity:.75;margin-top:10px' }, '«Dominada» = acertada a la primera, sin ayudas y con soltura, en dos días distintos. Es más exigente que acertar dentro de una sesión.'),
+  );
+
+  // ── Hoja escrita y concierto ──
+  const sheet = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Hoja para escribir y concierto'),
+    h('p', {}, 'Lo que pide Daniel es escribir la escala a lápiz, de memoria, con los pistones debajo. Imprime la hoja, que la rellene, y corrígela con la solución.'),
+    h('div', { class: 'chips' }, button('Abrir hoja para imprimir', () => void hoja(), 'peque')),
+    st.sheets.length ? h('p', {}, 'Hojas corregidas: ' + st.sheets.slice(-4).map((s) => `${new Date(s.ts).toLocaleDateString('es-ES')}: ${s.ok}/${s.total}`).join(' · ')) : null,
+    h('p', { style: 'margin-top:12px' }, 'Cada tres o cuatro semanas, un «concierto»: ocho notas que tú le señalas en la partitura y ella toca. Apunta cuántas salen.'),
+    concert(st),
+  );
+
+  // ── Para Daniel ──
+  const reportText = report(st, p.nick);
+  const copied = h('span', { style: 'font-weight:800;color:#1f8a70' });
+  const forTeacher = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Informe para Daniel'),
+    h('pre', { style: 'white-space:pre-wrap;font:inherit;font-size:17px;background:var(--crema-2);padding:14px;border-radius:14px;margin:0 0 12px' }, reportText),
+    h('div', { class: 'chips', style: 'align-items:center' }, button('Copiar', () => {
+      void navigator.clipboard?.writeText(reportText).then(() => (copied.textContent = 'Copiado.'));
+    }, 'claro peque'), copied),
+  );
+
+  // ── Ajustes ──
+  const link = `${location.origin}/#k=${familyCode()}`;
+  const settings = h('section', { class: 'tarjeta' },
+    h('h2', {}, 'Ajustes'),
+    h('div', { class: 'chips', style: 'align-items:center' },
+      button(voiceOn() ? 'Voz del gato: sí' : 'Voz del gato: no', () => {
+        setVoice(!voiceOn());
+        void panel();
+      }, 'claro peque'),
+      button(`Afinación: La = ${a4()}`, () => {
+        setA4(a4() === 440 ? 442 : 440);
+        void panel();
+      }, 'claro peque'),
+      button('Prueba del iPad', () => (location.href = '/prueba'), 'claro peque'),
+    ),
+    h('p', { style: 'margin-top:12px' }, 'Para usar la app en otro dispositivo, abre allí este enlace una vez (lleva el código de familia; no lo compartas fuera de casa):'),
+    h('pre', { style: 'white-space:pre-wrap;word-break:break-all;font-size:15px;background:var(--crema-2);padding:12px;border-radius:12px;margin:8px 0' }, link),
+    h('p', {}, 'Consejo: en el iPad, activa Acceso Guiado (Ajustes → Accesibilidad) para que no se salga de la app sin querer.'),
+    h('div', { class: 'chips', style: 'margin-top:16px' }, button(`Borrar el perfil de ${p.nick}`, async () => {
+      if (!confirm(`¿Borrar el perfil de ${p.nick} y todo su progreso? No se puede deshacer.`)) return;
+      await store.deleteProfile(p.id).catch(() => undefined);
+      store.leave();
+      void perfiles();
+    }, 'fantasma peque')),
+  );
+  settings.querySelector<HTMLElement>('.btn.fantasma')!.style.color = '#b23b25';
+  settings.querySelector<HTMLElement>('.btn.fantasma')!.style.background = '#f6ddd2';
+
+  body.replaceChildren(week, homework, table, sheet, forTeacher, settings);
+}
+
+function concert(st: State): HTMLElement {
+  const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 8, placeholder: '0–8' });
+  const done = h('span', { style: 'font-weight:800;color:#1f8a70' });
+  return h('div', { class: 'chips', style: 'align-items:center' },
+    'Notas que han salido de 8: ', okInput,
+    button('Apuntar concierto', () => {
+      const ok = Math.max(0, Math.min(8, Number(okInput.value)));
+      if (okInput.value === '') return;
+      store.emit('concert', { ok, total: 8 });
+      done.textContent = 'Apuntado.';
+    }, 'claro peque'),
+    done,
+    st.concerts.length ? h('span', {}, ' Anteriores: ' + st.concerts.slice(-4).map((c) => `${new Date(c.ts).toLocaleDateString('es-ES')}: ${c.ok}/${c.total}`).join(' · ')) : '',
+  );
+}
+
+function report(st: State, nick: string): string {
+  const sum = summary(st);
+  const known = st.introduced;
+  const solid = known.filter((n) => getItem(st, itemKey(n, 'leer')).streak >= 2 && getItem(st, itemKey(n, 'pistones')).streak >= 2);
+  const shaky = [...new Set(sum.practise.map(([k]) => k.split('|')[0]))];
+  const lastSheet = st.sheets[st.sheets.length - 1];
+  const lastConcert = st.concerts[st.concerts.length - 1];
+  return [
+    `${nick} — semana del ${new Date(Date.now() - 6 * 86400000).toLocaleDateString('es-ES')} al ${new Date().toLocaleDateString('es-ES')}`,
+    `Práctica con la app: ${sum.sessions} sesiones en ${sum.activeDays} días (unos ${sum.minutes} min).`,
+    `Va por: ${currentLevel(st).title} (${LEVELS.filter((l) => l.notes.every((n) => known.includes(n)) && l.notes.length).length} niveles de notas vistos).`,
+    `Lee y digita con seguridad: ${solid.length ? solid.map(nameOf).join(', ') : 'todavía ninguna'}.`,
+    `Le cuestan: ${shaky.length ? shaky.map(nameOf).join(', ') : 'nada destacable esta semana'}.`,
+    lastSheet ? `Última escala escrita a mano: ${lastSheet.ok}/${lastSheet.total}.` : 'Aún no ha hecho la escala escrita a mano.',
+    lastConcert ? `Último concierto en casa: ${lastConcert.ok}/${lastConcert.total} notas.` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** Hoja imprimible: pentagramas en blanco y, aparte, la solución con los pistones. */
+async function hoja(): Promise<void> {
+  const pieces = await loadPieces();
+  const scale = pieces.find((x) => x.id === 'cromatica-a');
+  const blank = h('div', {});
+  for (let i = 0; i < 4; i++) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 1000 150');
+    s.style.width = '100%';
+    for (let l = 0; l < 5; l++) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '10');
+      line.setAttribute('x2', '990');
+      line.setAttribute('y1', String(40 + l * 14));
+      line.setAttribute('y2', String(40 + l * 14));
+      line.setAttribute('stroke', '#1b1b2f');
+      line.setAttribute('stroke-width', '1.2');
+      s.append(line);
+    }
+    blank.append(s);
+  }
+  const solution = h('div', { style: 'display:none' });
+  if (scale) {
+    solution.append(h('h2', { style: 'margin-top:20px' }, 'Solución'), renderScore(scale, { width: 1000 }).el,
+      h('p', {}, 'Pistones subiendo: ' + scale.measures.flat().slice(0, 13).map((e) => valvesTag(`${['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'][e.note!.letter]}${e.note!.acc === 1 ? '#' : e.note!.acc === -1 ? 'b' : ''}${e.note!.octave}`)).join(' · ')),
+      h('p', {}, 'Bajando son los mismos, al revés.'));
+  }
+  const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 26, placeholder: '0–26' });
+  const saved = h('span', { style: 'font-weight:800;color:#1f8a70' });
+  const page = h('div', { class: 'mayores', style: 'flex:1;min-height:0' },
+    h('section', { class: 'tarjeta' },
+      h('h2', {}, 'Escala cromática de Do a Do'),
+      h('p', {}, 'Escribe la escala subiendo (con sostenidos) y bajando (con bemoles). Debajo de cada nota, sus pistones. Nombre: ____________   Fecha: ________'),
+      blank,
+      solution,
+    ),
+    h('section', { class: 'tarjeta no-imprimir' },
+      h('div', { class: 'chips', style: 'align-items:center' },
+        button('Imprimir', () => window.print(), 'peque'),
+        button('Ver solución', () => (solution.style.display = solution.style.display === 'none' ? 'block' : 'none'), 'claro peque'),
+        'Notas bien escritas (de 26): ', okInput,
+        button('Apuntar', () => {
+          if (okInput.value === '') return;
+          store.emit('sheet', { ok: Math.max(0, Math.min(26, Number(okInput.value))), total: 26, piece: 'cromatica-a' });
+          saved.textContent = 'Apuntado.';
+        }, 'claro peque'),
+        saved,
+      ),
+    ),
+  );
+  const root = screen(h('div', { class: 'no-imprimir' }, topBar('Hoja para escribir', () => void panel())), page);
+  show(root);
+}

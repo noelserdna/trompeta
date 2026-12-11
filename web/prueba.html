@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="robots" content="noindex" />
+    <title>Prueba del iPad · Trompeta</title>
+    <style>
+      body { overflow: auto; user-select: text; -webkit-user-select: text; }
+      main { max-width: 760px; margin: 0 auto; padding: 24px 20px 80px; display: grid; gap: 20px; }
+      section { padding: 22px; display: grid; gap: 14px; }
+      section h2 { font-size: 24px; }
+      section p, li { font-size: 18px; line-height: 1.4; color: var(--tinta-suave); }
+      .fila { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+      .dato { font-size: 18px; color: var(--tinta); font-variant-numeric: tabular-nums; }
+      .nota-grande { font-size: 64px; font-weight: 900; color: var(--tinta); line-height: 1; min-height: 64px; }
+      .barra { height: 16px; border-radius: 8px; background: #e2d6b4; overflow: hidden; }
+      .barra i { display: block; height: 100%; width: 0; background: var(--turquesa); }
+      .barra i.satura { background: #e4572e; }
+      pre { font-size: 13px; white-space: pre-wrap; word-break: break-word; background: #f3e6c4; padding: 12px; border-radius: 12px; color: var(--tinta); margin: 0; max-height: 220px; overflow: auto; }
+      .ok { color: #1f8a70; font-weight: 800; } .mal { color: #c8452b; font-weight: 800; }
+      .preg { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 18px; color: var(--tinta); }
+      .preg button { min-height: 48px; padding: 6px 18px; border-radius: 999px; background: #e9dcb8; font-weight: 800; font-size: 18px; color: var(--tinta); }
+      .preg button.sel { background: var(--turquesa); }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="/src/prueba.ts"></script>
+  </body>
+</html>

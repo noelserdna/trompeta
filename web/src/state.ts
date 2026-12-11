@@ -1,0 +1,175 @@
+// Estado de un perfil, derivado SIEMPRE del registro de eventos (solo-añadir). Función pura:
+// los mismos eventos dan el mismo estado, se reciban en el orden que se reciban y aunque se repitan.
+import { LEVELS, SKILLS, itemKey, type Level, type Skill } from './music/curriculum';
+
+export interface GameEvent {
+  id: string;
+  profile: string;
+  ts: number;
+  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'sheet' | 'concert' | 'rhythm';
+  data: Record<string, unknown>;
+}
+
+export interface Item {
+  box: number; // 0 = nueva … 5 = muy sabida
+  due: number; // número de sesión en que vuelve a tocar
+  streak: number; // aciertos seguidos sin ayuda
+  right: number;
+  wrong: number;
+  lastTs: number;
+  lastMs: number;
+  coldDays: string[]; // días en que se acertó «en frío» (primera del día, sin ayuda)
+  confusedWith: Record<string, number>;
+}
+
+export interface State {
+  items: Record<string, Item>;
+  introduced: string[];
+  sessions: number;
+  sessionsByDay: Record<string, number>;
+  secondsByDay: Record<string, number>;
+  played: number; // veces que ha tocado de verdad al acabar una sesión
+  playedNotes: Record<string, number>;
+  piecesDone: Record<string, number>; // id del trozo → veces completado
+  rhythmDone: Record<string, number>;
+  sheets: { ts: number; ok: number; total: number; piece: string }[];
+  concerts: { ts: number; ok: number; total: number }[];
+  lastTs: number;
+}
+
+/** Sesiones que tarda en volver una nota según su caja: misma sesión → 1 → 2 → 4 → 8. */
+export const INTERVALS = [0, 1, 2, 4, 8, 8];
+export const FAST_MS = 3500; // respuesta «fluida» para darla por dominada
+
+export const dayOf = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export function emptyState(): State {
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, rhythmDone: {}, sheets: [], concerts: [], lastTs: 0 };
+}
+
+const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
+
+export function derive(events: GameEvent[]): State {
+  const seen = new Set<string>();
+  const sorted = events.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true))).sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1));
+  const st = emptyState();
+  for (const e of sorted) apply(st, e);
+  return st;
+}
+
+export function apply(st: State, e: GameEvent): void {
+  const d = e.data;
+  st.lastTs = Math.max(st.lastTs, e.ts);
+  switch (e.type) {
+    case 'intro': {
+      const note = String(d.note);
+      if (!st.introduced.includes(note)) st.introduced.push(note);
+      break;
+    }
+    case 'answer': {
+      const key = String(d.item);
+      const it = (st.items[key] ??= newItem());
+      const ok = !!d.ok;
+      const helped = !!d.helped;
+      const day = dayOf(e.ts);
+      const cold = it.lastTs > 0 && dayOf(it.lastTs) !== day && !helped;
+      if (ok) {
+        it.right++;
+        if (!helped) {
+          it.streak++;
+          it.box = Math.min(5, it.box + 1);
+          if (cold && Number(d.ms) < FAST_MS * 2 && !it.coldDays.includes(day)) it.coldDays.push(day);
+        }
+      } else {
+        it.wrong++;
+        it.streak = 0;
+        it.box = it.box >= 3 ? 2 : 1;
+        if (d.gave) it.confusedWith[String(d.gave)] = (it.confusedWith[String(d.gave)] ?? 0) + 1;
+      }
+      // Un fallo vuelve siempre en la sesión siguiente, por muy sabida que estuviera la nota.
+      it.due = st.sessions + (ok ? INTERVALS[it.box] : 1);
+      it.lastTs = e.ts;
+      it.lastMs = Number(d.ms) || 0;
+      break;
+    }
+    case 'session': {
+      st.sessions++;
+      const day = dayOf(e.ts);
+      st.sessionsByDay[day] = (st.sessionsByDay[day] ?? 0) + 1;
+      st.secondsByDay[day] = (st.secondsByDay[day] ?? 0) + Math.min(1200, Number(d.secs) || 0);
+      break;
+    }
+    case 'played': {
+      st.played++;
+      for (const n of (d.notes as string[]) ?? []) st.playedNotes[n] = (st.playedNotes[n] ?? 0) + 1;
+      const day = dayOf(e.ts);
+      st.secondsByDay[day] = (st.secondsByDay[day] ?? 0) + Math.min(600, Number(d.secs) || 0);
+      break;
+    }
+    case 'piece':
+      st.piecesDone[String(d.piece)] = (st.piecesDone[String(d.piece)] ?? 0) + 1;
+      break;
+    case 'rhythm':
+      st.rhythmDone[String(d.level)] = (st.rhythmDone[String(d.level)] ?? 0) + 1;
+      break;
+    case 'sheet':
+      st.sheets.push({ ts: e.ts, ok: Number(d.ok), total: Number(d.total), piece: String(d.piece ?? '') });
+      break;
+    case 'concert':
+      st.concerts.push({ ts: e.ts, ok: Number(d.ok), total: Number(d.total) });
+      break;
+  }
+}
+
+export const getItem = (st: State, key: string): Item => st.items[key] ?? newItem();
+
+/** Una habilidad se abre cuando la anterior de esa nota lleva dos aciertos seguidos. */
+export function skillOpen(st: State, note: string, skill: Skill): boolean {
+  const i = SKILLS.indexOf(skill);
+  if (i === 0) return true;
+  const prev = getItem(st, itemKey(note, SKILLS[i - 1]));
+  return prev.streak >= 2 || prev.box >= 3;
+}
+
+/** Dominada de verdad: acertada en frío en dos días distintos y con respuesta fluida. */
+export function mastered(st: State, key: string): boolean {
+  const it = st.items[key];
+  return !!it && it.coldDays.length >= 2 && it.lastMs > 0 && it.lastMs < FAST_MS && it.box >= 3;
+}
+
+export function levelDone(st: State, level: Level): boolean {
+  if (level.kind === 'pieza') return (st.piecesDone[`${level.piece!.id}:${level.piece!.from}-${level.piece!.to}`] ?? 0) > 0;
+  if (level.kind === 'escalera') return (st.piecesDone['escalera'] ?? 0) > 0;
+  return level.notes.every((n) => (['leer', 'pistones'] as Skill[]).every((sk) => {
+    const it = getItem(st, itemKey(n, sk));
+    return it.streak >= 2 || it.box >= 3;
+  }));
+}
+
+/** Avance de un nivel de notas, de 0 a 1, para pintar el mapa. */
+export function levelProgress(st: State, level: Level): number {
+  if (level.kind !== 'notas') return levelDone(st, level) ? 1 : 0;
+  const parts = level.notes.flatMap((n) => (['leer', 'pistones'] as Skill[]).map((sk) => Math.min(2, Math.max(getItem(st, itemKey(n, sk)).streak, getItem(st, itemKey(n, sk)).box >= 3 ? 2 : 0)) / 2));
+  return parts.reduce((a, b) => a + b, 0) / parts.length;
+}
+
+/** El primer nivel sin terminar: por ahí va Laura. Los anteriores quedan abiertos para repasar. */
+export function currentLevel(st: State): Level {
+  return LEVELS.find((l) => !levelDone(st, l)) ?? LEVELS[LEVELS.length - 1];
+}
+
+export function levelOpen(st: State, level: Level): boolean {
+  const cur = currentLevel(st);
+  return LEVELS.indexOf(level) <= LEVELS.indexOf(cur);
+}
+
+/** Notas ya presentadas cuyos ítems toca repasar en esta sesión. */
+export function dueItems(st: State): string[] {
+  return Object.entries(st.items)
+    .filter(([, it]) => it.due <= st.sessions)
+    .sort((a, b) => a[1].box - b[1].box || a[1].lastTs - b[1].lastTs)
+    .map(([k]) => k);
+}

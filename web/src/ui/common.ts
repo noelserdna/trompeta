@@ -1,0 +1,69 @@
+// Piezas comunes de las pantallas: navegación, el gato, barra superior, altavoz y confeti.
+import { h, tap, clear } from './dom';
+import { say, hush } from '../speech';
+import { unlockAudio } from '../audio/player';
+
+export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara';
+
+let cleanup: (() => void) | null = null;
+
+/** Cambia de pantalla. `onLeave` se llama al salir de ella (cerrar micrófono, parar sonido…). */
+export function show(screen: HTMLElement, onLeave?: () => void): void {
+  const root = document.getElementById('app')!;
+  cleanup?.();
+  cleanup = onLeave ?? null;
+  hush();
+  clear(root);
+  root.append(screen);
+}
+
+export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
+  return h('img', { class: `gato ${cls}`, src: `/gato/${pose}.webp`, width: size, height: size, alt: '', draggable: 'false' });
+}
+
+export function button(label: string | Node, fn: () => void, cls = ''): HTMLButtonElement {
+  const b = h('button', { class: `btn ${cls}` }, label);
+  tap(b, () => {
+    void unlockAudio();
+    fn();
+  });
+  return b;
+}
+
+export function roundButton(icon: string, label: string, fn: () => void): HTMLButtonElement {
+  const b = h('button', { class: 'btn-redondo', 'aria-label': label }, icon);
+  tap(b, () => {
+    void unlockAudio();
+    fn();
+  });
+  return b;
+}
+
+/** Botón de altavoz: repite la instrucción en voz alta. */
+export function speaker(text: () => string): HTMLButtonElement {
+  return roundButton('🔊', 'Escuchar la instrucción', () => say(text(), true));
+}
+
+export function topBar(title: string, onBack: (() => void) | null, ...right: Node[]): HTMLElement {
+  return h('div', { class: 'barra-sup' }, onBack ? roundButton('←', 'Volver', onBack) : null, h('h1', {}, title), ...right);
+}
+
+export function screen(...children: (Node | null)[]): HTMLElement {
+  return h('div', { class: 'pantalla' }, ...children);
+}
+
+export function confetti(parent: HTMLElement): void {
+  const colors = ['#ffd166', '#2ec4b6', '#f29bab', '#fff6df', '#7fe3d8'];
+  const box = h('div', { class: 'confeti' });
+  for (let i = 0; i < 36; i++) {
+    const p = h('i');
+    p.style.left = Math.random() * 100 + '%';
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = Math.random() * 0.5 + 's';
+    box.append(p);
+  }
+  parent.append(box);
+  setTimeout(() => box.remove(), 2400);
+}
+
+export const pickOne = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];

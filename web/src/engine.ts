@@ -1,0 +1,124 @@
+// Composición de una sesión: poco nuevo, mucho ya sabido, y lo que toca repasar.
+import { SKILLS, itemKey, type Level, type Skill } from './music/curriculum';
+import { midi, parseNote } from './music/notes';
+import { dueItems, getItem, skillOpen, type State } from './state';
+
+export type Question =
+  | { kind: 'aprende'; note: string }
+  | { kind: Skill; note: string; item: string; help: boolean; retry?: boolean }
+  | { kind: 'oido'; a: string; b: string }
+  | { kind: 'direccion'; a: string; b: string }
+  | { kind: 'seguido'; notes: string[] };
+
+export interface Target {
+  level?: Level;
+  notes?: string[]; // deberes: notas elegidas por la familia
+  review?: boolean;
+}
+
+export const SESSION_SIZE = 12;
+export const MAX_NEW = 3;
+
+export type Rng = () => number;
+const pick = <T>(arr: T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)];
+function shuffle<T>(arr: T[], rng: Rng): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const skillQ = (note: string, skill: Skill, help = false): Question => ({ kind: skill, note, item: itemKey(note, skill), help });
+
+export function buildSession(st: State, target: Target, rng: Rng = Math.random): Question[] {
+  const focus = target.level?.notes ?? target.notes ?? [];
+  const fresh = focus.filter((n) => !st.introduced.includes(n)).slice(0, MAX_NEW);
+  const known = new Set([...st.introduced, ...fresh]);
+  const focusKnown = focus.filter((n) => known.has(n));
+
+  const head: Question[] = [];
+  for (const n of fresh) head.push({ kind: 'aprende', note: n }, skillQ(n, 'leer', true));
+
+  // Trabajo sobre las notas del objetivo: cada habilidad abierta que aún no lleva dos aciertos seguidos.
+  const body: Question[] = [];
+  for (const n of focusKnown) {
+    for (const sk of SKILLS) {
+      const isFresh = fresh.includes(n);
+      const open = sk === 'leer' || (sk === 'pistones' && isFresh) || skillOpen(st, n, sk);
+      if (!open) continue;
+      const it = getItem(st, itemKey(n, sk));
+      const times = it.streak >= 2 ? (it.due <= st.sessions ? 1 : 0) : sk === 'colocar' ? 1 : 2;
+      for (let i = 0; i < times; i++) body.push(skillQ(n, sk));
+    }
+  }
+
+  // Repaso de lo que toca, sin repetir lo que ya entra por el objetivo.
+  const inBody = new Set(body.map((q) => ('item' in q ? q.item : '')));
+  const review = dueItems(st).filter((k) => !inBody.has(k) && known.has(k.split('|')[0]));
+  for (const k of review) {
+    if (head.length + body.length >= SESSION_SIZE) break;
+    const [note, skill] = k.split('|') as [string, Skill];
+    body.push(skillQ(note, skill));
+  }
+
+  // Relleno fácil y distinto: oído, dirección y lectura seguida con notas conocidas.
+  const pool = [...known];
+  const fillers: Question[] = [];
+  if (pool.length >= 2) {
+    const pair = () => {
+      const a = pick(pool, rng);
+      const others = pool.filter((n) => midi(parseNote(n)) !== midi(parseNote(a)));
+      return others.length ? ([a, pick(others, rng)] as const) : null;
+    };
+    const p1 = pair();
+    const p2 = pair();
+    if (p1) fillers.push({ kind: 'oido', a: p1[0], b: p1[1] });
+    if (p2) fillers.push({ kind: 'direccion', a: p2[0], b: p2[1] });
+  }
+  const readable = pool.filter((n) => getItem(st, itemKey(n, 'leer')).streak >= 1 || getItem(st, itemKey(n, 'leer')).box >= 2);
+  if (readable.length >= 3) {
+    const len = Math.min(readable.length >= 5 ? 5 : 4, readable.length + 1);
+    fillers.push({ kind: 'seguido', notes: Array.from({ length: len }, () => pick(readable, rng)) });
+  }
+  let mixed = shuffle(body, rng);
+  if (mixed.length < SESSION_SIZE - head.length) {
+    // Si queda corta, más vueltas a las notas del objetivo (o a cualquiera conocida).
+    const extraNotes = focusKnown.length ? focusKnown : pool;
+    let guard = 0;
+    while (extraNotes.length && head.length + mixed.length + fillers.length < SESSION_SIZE && guard++ < 40) {
+      const n = pick(extraNotes, rng);
+      const open = SKILLS.filter((sk) => sk === 'leer' || skillOpen(st, n, sk));
+      mixed.push(skillQ(n, pick(open, rng)));
+    }
+  }
+  mixed = mixed.slice(0, Math.max(0, SESSION_SIZE - head.length - fillers.length));
+  // Los rellenos, repartidos; nunca dos veces seguidas el mismo ítem.
+  fillers.forEach((f, i) => mixed.splice(Math.min(mixed.length, Math.floor(((i + 1) * mixed.length) / (fillers.length + 1))), 0, f));
+  return [...head, ...spread(mixed)];
+}
+
+/** Evita repetir el mismo ítem dos veces seguidas cuando hay alternativa. */
+function spread(qs: Question[]): Question[] {
+  const out = [...qs];
+  for (let i = 1; i < out.length; i++) {
+    const a = out[i - 1];
+    const b = out[i];
+    if ('item' in a && 'item' in b && a.item === b.item) {
+      const j = out.findIndex((q, k) => k > i && !('item' in q && q.item === a.item));
+      if (j > 0) [out[i], out[j]] = [out[j], out[i]];
+    }
+  }
+  return out;
+}
+
+/** La pregunta más fácil disponible, para romper una racha de fallos. */
+export function easyQuestion(st: State, avoid: string): Question | null {
+  const best = Object.entries(st.items)
+    .filter(([k, it]) => k !== avoid && it.box >= 3 && k.endsWith('|leer'))
+    .sort((a, b) => b[1].box - a[1].box)[0];
+  if (!best) return null;
+  const [note, skill] = best[0].split('|') as [string, Skill];
+  return skillQ(note, skill);
+}

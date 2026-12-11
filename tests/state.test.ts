@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { derive, levelDone, currentLevel, skillOpen, mastered, dueItems, type GameEvent } from '../web/src/state';
+import { buildSession, SESSION_SIZE } from '../web/src/engine';
+import { LEVELS, levelById, itemKey } from '../web/src/music/curriculum';
+import { parseNote, midi } from '../web/src/music/notes';
+import { valvesFor } from '../web/src/music/fingerings';
+import { parseScore, badMeasures, shownAccidentals } from '../web/src/music/score';
+import { PIECES } from '../src/pieces';
+
+let n = 0;
+const DAY = 86400000;
+const T0 = new Date(2026, 11, 1, 17).getTime();
+const ev = (type: GameEvent['type'], data: Record<string, unknown>, ts = T0 + n * 1000): GameEvent => ({ id: `e${n++}xxxxxx`, profile: 'laura1', ts, type, data });
+const ans = (note: string, skill: string, ok = true, ts?: number, extra = {}) => ev('answer', { item: `${note}|${skill}`, ok, ms: 1500, helped: false, ...extra }, ts);
+
+function rng(seed = 1) {
+  let s = seed;
+  return () => ((s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296);
+}
+
+describe('currículo', () => {
+  it('todas las notas existen y están en el registro de la trompeta', () => {
+    for (const l of LEVELS) for (const id of l.notes) expect(() => valvesFor(parseNote(id)), `${l.id} ${id}`).not.toThrow();
+  });
+  it('empieza por Sol–Do y llega a la cromática en el mundo 5', () => {
+    expect(LEVELS[0].notes).toEqual(['Sol4', 'Fa4']);
+    const upTo5 = LEVELS.filter((l) => l.world <= 5).flatMap((l) => l.notes).map((x) => midi(parseNote(x)));
+    for (let m = 60; m <= 72; m++) expect(upTo5, `midi ${m}`).toContain(m);
+  });
+  it('los niveles de pieza apuntan a compases que existen', () => {
+    for (const l of LEVELS.filter((x) => x.piece)) {
+      const p = PIECES.find((x) => x.id === l.piece!.id)!;
+      // Con el ejemplo público faltan las piezas del profesor: esos niveles no se comprueban.
+      if (!p && !PIECES.some((x) => x.id === 'christus-vincit')) continue;
+      expect(p, l.id).toBeTruthy();
+      expect(parseScore(p).measures.length).toBeGreaterThanOrEqual(l.piece!.to);
+    }
+  });
+});
+
+describe('partituras del profesor', () => {
+  it.each(PIECES.map((p) => [p.id, p] as const))('%s cuadra con el compás', (_id, p) => {
+    expect(badMeasures(parseScore(p))).toEqual([]);
+  });
+  it('la cromática sube 13 notas y baja 13', () => {
+    const notes = parseScore(PIECES[0]).measures.flat().map((e) => midi(e.note!));
+    expect(notes).toEqual([60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 72, 71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60]);
+  });
+  // Solo con las partituras reales (src/pieces.ts no está en el repositorio).
+  it.skipIf(!PIECES.some((p) => p.id === 'christus-vincit'))('Christus Vincit solo usa Do, Re, Mi, Fa♯ y Sol', () => {
+    const used = new Set(parseScore(PIECES.find((p) => p.id === 'christus-vincit')!).measures.flat().filter((e) => e.note).map((e) => midi(e.note!)));
+    expect([...used].sort()).toEqual([60, 62, 64, 66, 67]);
+  });
+  it('la armadura ahorra el sostenido y el becuadro devuelve la nota', () => {
+    const m = parseScore({ ...PIECES[0], score: 'Fa#4:q Fa4:q Fa4:q Fa#4:q' }).measures[0];
+    expect(shownAccidentals(m, 1)).toEqual([null, 0, null, 1]);
+    expect(shownAccidentals(m, 0)).toEqual([1, 0, null, 1]);
+  });
+});
+
+describe('estado derivado de eventos', () => {
+  it('es idempotente y no depende del orden de llegada', () => {
+    const events = [ev('intro', { note: 'Sol4' }), ans('Sol4', 'leer'), ans('Sol4', 'leer', false), ans('Sol4', 'leer'), ev('session', { secs: 200 })];
+    const a = derive(events);
+    const b = derive([...events].reverse().concat(events));
+    expect(b).toEqual(a);
+    expect(a.sessions).toBe(1);
+    expect(a.items['Sol4|leer']).toMatchObject({ right: 2, wrong: 1, streak: 1 });
+  });
+  it('dos dispositivos se suman sin pisarse', () => {
+    const ipad = [ev('intro', { note: 'Sol4' }), ans('Sol4', 'leer')];
+    const movil = [ans('Sol4', 'leer'), ans('Fa4', 'leer')];
+    const st = derive([...ipad, ...movil]);
+    expect(st.items['Sol4|leer'].right).toBe(2);
+    expect(st.items['Fa4|leer'].right).toBe(1);
+  });
+  it('abre pistones tras dos aciertos de lectura y completa el nivel', () => {
+    let events = [ev('intro', { note: 'Sol4' }), ev('intro', { note: 'Fa4' }), ans('Sol4', 'leer')];
+    expect(skillOpen(derive(events), 'Sol4', 'pistones')).toBe(false);
+    events = [...events, ans('Sol4', 'leer')];
+    expect(skillOpen(derive(events), 'Sol4', 'pistones')).toBe(true);
+    const l = levelById('1-1')!;
+    expect(levelDone(derive(events), l)).toBe(false);
+    events = [...events, ans('Fa4', 'leer'), ans('Fa4', 'leer'), ans('Sol4', 'pistones'), ans('Sol4', 'pistones'), ans('Fa4', 'pistones'), ans('Fa4', 'pistones')];
+    expect(levelDone(derive(events), l)).toBe(true);
+    expect(currentLevel(derive(events)).id).toBe('1-2');
+  });
+  it('un fallo devuelve la nota a esta misma sesión y la ayuda no cuenta como dominio', () => {
+    const st = derive([ans('Sol4', 'leer'), ans('Sol4', 'leer'), ans('Sol4', 'leer'), ev('session', {}), ans('Sol4', 'leer', false)]);
+    expect(st.items['Sol4|leer'].due).toBe(st.sessions + 1);
+    expect(st.items['Sol4|leer'].streak).toBe(0);
+    const helped = derive([ans('Sol4', 'leer', true, undefined, { helped: true })]);
+    expect(helped.items['Sol4|leer'].streak).toBe(0);
+  });
+  it('el repaso se cuenta en sesiones, no en días', () => {
+    const base = [ans('Sol4', 'leer'), ans('Sol4', 'leer')];
+    const st = derive(base);
+    expect(st.items['Sol4|leer'].due).toBe(2);
+    expect(dueItems(st)).toEqual([]);
+    const later = derive([...base, ev('session', {}, T0 + 30 * DAY), ev('session', {}, T0 + 31 * DAY)]);
+    expect(dueItems(later)).toEqual(['Sol4|leer']);
+  });
+  it('«dominada» exige acertar en frío dos días distintos', () => {
+    const d = (k: number) => T0 + k * DAY;
+    const events = [ans('Sol4', 'leer', true, d(0)), ans('Sol4', 'leer', true, d(0) + 5000), ans('Sol4', 'leer', true, d(1))];
+    expect(mastered(derive(events), 'Sol4|leer')).toBe(false);
+    expect(mastered(derive([...events, ans('Sol4', 'leer', true, d(3))]), 'Sol4|leer')).toBe(true);
+  });
+});
+
+describe('composición de la sesión', () => {
+  it('la primera sesión presenta Sol y Fa y enseña antes de preguntar', () => {
+    const qs = buildSession(derive([]), { level: levelById('1-1')! }, rng());
+    expect(qs[0]).toEqual({ kind: 'aprende', note: 'Sol4' });
+    expect(qs[1]).toMatchObject({ kind: 'leer', note: 'Sol4', help: true });
+    expect(qs[2]).toEqual({ kind: 'aprende', note: 'Fa4' });
+    expect(qs.length).toBeGreaterThanOrEqual(8);
+    expect(qs.length).toBeLessThanOrEqual(SESSION_SIZE);
+    expect(qs.filter((q) => 'note' in q).every((q) => ['Sol4', 'Fa4'].includes((q as { note: string }).note))).toBe(true);
+  });
+  it('nunca presenta más de tres notas nuevas, aunque los deberes pidan la cromática entera', () => {
+    const notes = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
+    const qs = buildSession(derive([]), { notes }, rng(3));
+    expect(qs.filter((q) => q.kind === 'aprende')).toHaveLength(3);
+  });
+  it('mezcla repaso de niveles anteriores', () => {
+    const past = ['Sol4', 'Fa4'].flatMap((x) => [ev('intro', { note: x }), ans(x, 'leer'), ans(x, 'leer'), ans(x, 'pistones'), ans(x, 'pistones')]);
+    const st = derive([...past, ev('session', {}), ev('session', {}), ev('session', {})]);
+    const qs = buildSession(st, { level: levelById('1-2')! }, rng(5));
+    expect(qs.some((q) => 'note' in q && q.note === 'Sol4')).toBe(true);
+    expect(qs.some((q) => q.kind === 'aprende' && q.note === 'Mi4')).toBe(true);
+    expect(itemKey('Mi4', 'leer')).toBe('Mi4|leer');
+  });
+});

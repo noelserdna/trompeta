@@ -1,0 +1,209 @@
+// Recorrido completo de la app en Chrome a tamaño de iPad, con capturas.
+// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+
+const [base, code, out] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['microphone'] });
+const page = await ctx.newPage();
+const problems = [];
+page.on('console', (m) => m.type() === 'error' && problems.push('consola: ' + m.text()));
+page.on('pageerror', (e) => problems.push('error: ' + e.message));
+let shot = 0;
+const snap = async (name) => page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-${name}.png` });
+const press = async (sel, opts) => page.locator(sel).first().dispatchEvent('pointerdown', { button: 0, bubbles: true, ...opts });
+const byText = (cls, text) => `${cls}:text-is("${text}")`;
+const pause = (ms) => page.waitForTimeout(ms);
+
+await page.goto(`${base}/`);
+await page.evaluate(() => localStorage.setItem('trompeta.debug', '1'));
+await page.evaluate((c) => { location.hash = 'k=' + c; }, code);
+await page.waitForSelector('.perfil');
+await page.waitForSelector('.perfiles');
+await pause(600);
+await snap('perfiles');
+
+// Perfil nuevo
+await press('.perfil:has-text("Nuevo")');
+await page.fill('input.campo', 'Prueba');
+await snap('nuevo-perfil');
+await press('.btn:has-text("¡Vamos!")');
+await page.waitForSelector('.inicio');
+await pause(500);
+await snap('inicio');
+
+// Primera sesión
+await press('.btn:has-text("Empezar")');
+const NAMES = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+const parse = (id) => { const m = /^(Do|Re|Mi|Fa|Sol|La|Si)(#|b)?(\d)$/.exec(id); return { letter: NAMES.indexOf(m[1]), acc: m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0, name: m[1] }; };
+const VALVES = { Sol4: [], Fa4: [1], Mi4: [1, 2], Re4: [1, 3], Do4: [], 'Fa#4': [2] };
+let failedOnce = { leer: false, pistones: false, colocar: false };
+const seen = new Set();
+async function answerName(id, wrong = false) {
+  const n = parse(id);
+  const label = wrong ? NAMES[(n.letter + 1) % 7] : n.name;
+  if (!wrong && n.acc) await press(`.tecla.alt[data-acc="${n.acc}"]`);
+  await press(`.tecla:not(.alt):text-matches("^${label}[♯♭]?$")`);
+}
+async function playSession(maxSteps = 60) {
+  for (let i = 0; i < maxSteps; i++) {
+    await pause(250);
+    if (await page.locator('.centro-col h1').count()) return true;
+    const q = JSON.parse(await page.evaluate(() => document.body.dataset.q ?? 'null'));
+    if (!q) continue;
+    if (!seen.has(q.kind)) { seen.add(q.kind); await pause(400); await snap('pregunta-' + q.kind); }
+    if (q.kind === 'aprende') { await press('.btn:has-text("Ya la tengo")'); continue; }
+    if (q.kind === 'leer') {
+      const wrong = !failedOnce.leer && !q.retry && !q.help;
+      await answerName(q.note, wrong);
+      if (wrong) { failedOnce.leer = true; await pause(500); await snap('casi-leer'); await press('.hoja .btn:has-text("Otra vez")'); await pause(300); await snap('reintento-con-ayuda'); await answerName(q.note); }
+      await pause(1100); continue;
+    }
+    if (q.kind === 'pistones') {
+      const wrong = !failedOnce.pistones && !q.retry;
+      const v = wrong ? [3] : VALVES[q.note];
+      for (const x of v) await press(`.piston[data-piston="${x}"]`);
+      await press('.btn:has-text("Soplar")');
+      if (wrong) { failedOnce.pistones = true; await pause(500); await snap('casi-pistones'); await press('.hoja .btn:has-text("Otra vez")'); await pause(300); for (const x of VALVES[q.note]) await press(`.piston[data-piston="${x}"]`); await press('.btn:has-text("Soplar")'); }
+      await pause(1100); continue;
+    }
+    if (q.kind === 'colocar') {
+      const step = Number(await page.evaluate(() => document.body.dataset.step));
+      const y = await page.evaluate((s) => window.__yFor(s), step);
+      const box = await page.locator('.papel .pentagrama').boundingBox();
+      await page.locator('.papel > div').first().dispatchEvent('pointerdown', { clientX: box.x + box.width / 2, clientY: y, pointerId: 1, bubbles: true });
+      await pause(200);
+      if (!seen.has('colocada')) { seen.add('colocada'); await snap('colocar-puesta'); }
+      await press('.btn:has-text("¡Listo!")');
+      await pause(1100); continue;
+    }
+    if (q.kind === 'oido' || q.kind === 'direccion') {
+      const a = await page.evaluate(() => document.body.dataset.a);
+      await press(`.opciones .btn:has-text("${a}")`);
+      await pause(1100); continue;
+    }
+    if (q.kind === 'seguido') { for (const id of q.notes) { await answerName(id); await pause(250); } await pause(1000); continue; }
+  }
+  return false;
+}
+console.log('sesión 1 terminada:', await playSession());
+await pause(600);
+await snap('fin-sesion');
+await press('.btn:has-text("Ahora tócalo")');
+await pause(400);
+await snap('antes-de-tocar');
+await press('.btn:has-text("¡Lista!")');
+await pause(500);
+await snap('tocar');
+await press('.btn:has-text("Escúchame")');
+await pause(1200);
+await snap('tocar-escuchando');
+for (let i = 0; i < 6; i++) { if (await page.locator('.btn:has-text("Ya la toqué")').count()) { await press('.btn:has-text("Ya la toqué")'); await pause(300); } }
+await pause(500);
+await snap('despedida');
+await press('.btn:has-text("Terminar")');
+await page.waitForSelector('.inicio');
+await pause(400);
+
+// Dos sesiones más para avanzar el nivel
+for (let s = 2; s <= 3; s++) {
+  await press('.lado .btn');
+  console.log(`sesión ${s} terminada:`, await playSession());
+  await pause(500);
+  if (await page.locator('.btn:has-text("Hoy no tengo la trompeta")').count()) await press('.btn:has-text("Hoy no tengo la trompeta")');
+  else await press('.centro-col .btn');
+  await pause(500);
+  await snap(`despedida-${s}`);
+  await press('.btn:has-text("Terminar")');
+  await page.waitForSelector('.inicio');
+  await pause(400);
+}
+await snap('inicio-con-avance');
+
+// Cuaderno y partitura
+await press('.atajo:has-text("Mi cuaderno")');
+await page.waitForSelector('.fila-pieza');
+await pause(300);
+await snap('cuaderno');
+await press('.fila-pieza:has-text("Escala cromática A")');
+await pause(600);
+await snap('partitura');
+await press('.btn:has-text("Con pistones")');
+await pause(300);
+await press('.btn:has-text("Soplar")'); // Do: al aire
+await pause(300);
+for (const x of [1, 2, 3]) await press(`.piston[data-piston="${x}"]`);
+await press('.btn:has-text("Soplar")'); // Do#: 123
+await pause(400);
+await snap('partitura-pistones');
+await press('.btn:has-text("Parar")');
+await press('.btn:has-text("Escuchar")');
+await pause(6500);
+await snap('partitura-sonando');
+await press('.barra-sup .btn-redondo');
+await pause(300);
+await press('.fila-pieza:has-text("Christus Vincit"):has-text("entera")');
+await pause(600);
+await snap('christus');
+await press('.barra-sup .btn-redondo');
+await pause(300);
+await press('.barra-sup .btn-redondo');
+await page.waitForSelector('.inicio');
+
+// Ritmo
+await press('.atajo:has-text("Ritmo")');
+await pause(400);
+await snap('ritmo-lista');
+await press('.fila-pieza:has-text("El pulso")');
+await pause(500);
+await snap('ritmo-nivel');
+await press('.barra-sup .btn-redondo');
+await pause(300);
+await press('.barra-sup .btn-redondo');
+await page.waitForSelector('.inicio');
+
+// Toco libre (micrófono falso de Chrome: un pitido)
+await press('.atajo:has-text("Toco libre")');
+await pause(1800);
+await snap('toco-libre');
+await press('.barra-sup .btn-redondo');
+await page.waitForSelector('.inicio');
+
+// Zona de mayores
+await press('.barra-sup .btn-redondo[aria-label="Zona de mayores"]');
+await pause(300);
+await page.locator('.centro-col .btn').dispatchEvent('pointerdown');
+await page.waitForSelector('.mayores', { timeout: 6000 });
+await pause(500);
+await snap('mayores');
+await page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-mayores-entera.png`, fullPage: false });
+await press('.nota-chip:has-text("Do grave")');
+await press('.btn:has-text("+ Cromática subiendo")');
+await pause(900);
+await page.fill('.mayores input.campo >> nth=0', 'Escala cromática en blancas');
+await page.selectOption('.mayores select', 'cromatica-a');
+await press('.btn:has-text("Guardar deberes")');
+await pause(700);
+await page.locator('.mayores').evaluate((el) => el.scrollTo(0, 420));
+await pause(200);
+await snap('mayores-deberes');
+await page.locator('.mayores').evaluate((el) => el.scrollTo(0, 1200));
+await pause(200);
+await snap('mayores-tabla');
+await press('.barra-sup .btn-redondo');
+await page.waitForSelector('.inicio');
+await pause(700);
+await snap('inicio-con-deberes');
+
+// Vertical
+await page.setViewportSize({ width: 820, height: 1180 });
+await pause(400);
+await snap('inicio-vertical');
+await press('.lado .btn');
+await pause(900);
+await snap('pregunta-vertical');
+
+console.log('problemas:', problems.length ? problems : 'ninguno');
+await browser.close();

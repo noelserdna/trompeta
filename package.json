@@ -1,0 +1,24 @@
+{
+  "name": "trompeta",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "node scripts/piezas.mjs",
+    "dev": "vite",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json", "build": "npm run check && vite build && node scripts/sw.mjs",
+    "test": "vitest run",
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "@types/node": "^26.6.12",
+    "opentype.js": "^2.0.1",
+    "playwright": "latest",
+    "sharp": "^0.35.6",
+    "typescript": "latest",
+    "vite": "latest",
+    "vitest": "latest",
+    "wrangler": "latest"
+  }
+}

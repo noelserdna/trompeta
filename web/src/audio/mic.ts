@@ -1,0 +1,67 @@
+// Micrófono: se abre solo mientras se toca y se cierra al salir, porque en iPadOS capturar
+// cambia la sesión de audio y empeora el sonido del altavoz.
+import { audio, resumeAudio, setPlaybackSession } from './player';
+import { detectPitch, type PitchResult } from './pitch';
+
+export interface MicInfo {
+  sampleRate: number;
+  settings: MediaTrackSettings;
+}
+
+export class Mic {
+  private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private buf = new Float32Array(2048);
+  private raf = 0;
+  info: MicInfo | null = null;
+
+  get active(): boolean {
+    return !!this.stream;
+  }
+
+  async start(onFrame: (r: PitchResult | null, level: number, clipped: boolean, timeMs: number) => void): Promise<MicInfo> {
+    await resumeAudio();
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    });
+    const c = audio();
+    await resumeAudio();
+    this.source = c.createMediaStreamSource(this.stream);
+    this.analyser = c.createAnalyser();
+    this.analyser.fftSize = 2048;
+    this.source.connect(this.analyser);
+    this.info = { sampleRate: c.sampleRate, settings: this.stream.getAudioTracks()[0].getSettings() };
+    const loop = () => {
+      if (!this.analyser) return;
+      this.analyser.getFloatTimeDomainData(this.buf);
+      let peak = 0;
+      let sum = 0;
+      for (let i = 0; i < this.buf.length; i++) {
+        const v = Math.abs(this.buf[i]);
+        if (v > peak) peak = v;
+        sum += v * v;
+      }
+      onFrame(detectPitch(this.buf, c.sampleRate), Math.sqrt(sum / this.buf.length), peak > 0.98, performance.now());
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+    return this.info;
+  }
+
+  /** Copia de las últimas muestras, para grabar. */
+  snapshot(): Float32Array {
+    return this.buf.slice();
+  }
+
+  stop(): void {
+    cancelAnimationFrame(this.raf);
+    this.source?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.source = null;
+    this.analyser = null;
+    // Devolver la sesión a reproducción para recuperar volumen y calidad en el altavoz.
+    setPlaybackSession('playback');
+  }
+}

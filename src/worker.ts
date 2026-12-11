@@ -1,0 +1,157 @@
+// API de la app de trompeta. Todo lo estático lo sirve Cloudflare directamente; aquí solo llega /api/*.
+import { PIECES } from './pieces';
+
+interface Env {
+  DB: D1Database;
+  GRABACIONES: R2Bucket;
+  FAMILY_CODE: string;
+  LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+
+async function sha256(text: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+}
+
+/** Comparación en tiempo constante (sobre los resúmenes, para no filtrar ni la longitud). */
+async function sameCode(given: string, expected: string): Promise<boolean> {
+  const [a, b] = await Promise.all([sha256(given), sha256(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+const ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/^\/api/, '');
+    const method = request.method;
+
+    if (!env.FAMILY_CODE) return json({ error: 'sin_configurar' }, 500);
+    const given = request.headers.get('x-familia') ?? '';
+    if (!(await sameCode(given, env.FAMILY_CODE))) {
+      // Solo los intentos fallidos consumen el límite, así jugar nunca se frena.
+      const ip = request.headers.get('cf-connecting-ip') ?? 'desconocida';
+      if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success) return json({ error: 'demasiados_intentos' }, 429);
+      return json({ error: 'codigo' }, 401);
+    }
+
+    try {
+      if (path === '/ping') return json({ ok: true });
+
+      if (path === '/profiles' && method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT id, nick, avatar FROM profiles ORDER BY created_at').all();
+        return json({ profiles: results });
+      }
+      if (path === '/profiles' && method === 'POST') {
+        const b = (await request.json()) as { id?: string; nick?: string; avatar?: string };
+        const nick = (b.nick ?? '').trim().slice(0, 20);
+        if (!b.id || !ID.test(b.id) || !nick) return json({ error: 'datos' }, 400);
+        await env.DB.prepare(
+          'INSERT INTO profiles (id, nick, avatar, created_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(id) DO UPDATE SET nick = ?2, avatar = ?3',
+        )
+          .bind(b.id, nick, (b.avatar ?? 'gato').slice(0, 20), Date.now())
+          .run();
+        return json({ ok: true });
+      }
+      if (path.startsWith('/profiles/') && method === 'DELETE') {
+        const id = path.slice('/profiles/'.length);
+        if (!ID.test(id)) return json({ error: 'datos' }, 400);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM events WHERE profile_id = ?').bind(id),
+          env.DB.prepare('DELETE FROM homework WHERE profile_id = ?').bind(id),
+          env.DB.prepare('DELETE FROM profiles WHERE id = ?').bind(id),
+        ]);
+        return json({ ok: true });
+      }
+
+      if (path === '/events' && method === 'POST') {
+        const b = (await request.json()) as { events?: { id: string; profile: string; ts: number; type: string; data: unknown }[] };
+        const list = (b.events ?? []).filter((e) => ID.test(e.id) && ID.test(e.profile) && typeof e.type === 'string').slice(0, 500);
+        if (list.length) {
+          const stmt = env.DB.prepare('INSERT OR IGNORE INTO events (id, profile_id, ts, type, data) VALUES (?, ?, ?, ?, ?)');
+          await env.DB.batch(list.map((e) => stmt.bind(e.id, e.profile, Number(e.ts) || Date.now(), e.type.slice(0, 30), JSON.stringify(e.data ?? {}))));
+        }
+        return json({ ok: true, ids: list.map((e) => e.id) });
+      }
+      if (path === '/events' && method === 'GET') {
+        const profile = url.searchParams.get('profile') ?? '';
+        const after = Number(url.searchParams.get('after') ?? 0) || 0;
+        if (!ID.test(profile)) return json({ error: 'datos' }, 400);
+        const { results } = await env.DB.prepare('SELECT seq, id, ts, type, data FROM events WHERE profile_id = ? AND seq > ? ORDER BY seq LIMIT 5000')
+          .bind(profile, after)
+          .all<{ seq: number; id: string; ts: number; type: string; data: string }>();
+        return json({ events: results.map((r) => ({ ...r, profile, data: JSON.parse(r.data) })) });
+      }
+
+      if (path === '/homework') {
+        const profile = url.searchParams.get('profile') ?? '';
+        if (!ID.test(profile)) return json({ error: 'datos' }, 400);
+        if (method === 'GET') {
+          const row = await env.DB.prepare('SELECT data, updated_at FROM homework WHERE profile_id = ?').bind(profile).first<{ data: string; updated_at: number }>();
+          return json({ homework: row ? JSON.parse(row.data) : null, updatedAt: row?.updated_at ?? 0 });
+        }
+        if (method === 'PUT') {
+          const data = JSON.stringify(await request.json());
+          if (data.length > 20000) return json({ error: 'grande' }, 413);
+          await env.DB.prepare('INSERT INTO homework (profile_id, data, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(profile_id) DO UPDATE SET data = ?2, updated_at = ?3')
+            .bind(profile, data, Date.now())
+            .run();
+          return json({ ok: true });
+        }
+        if (method === 'DELETE') {
+          await env.DB.prepare('DELETE FROM homework WHERE profile_id = ?').bind(profile).run();
+          return json({ ok: true });
+        }
+      }
+
+      // Las partituras del profesor no van en el paquete público: se piden aquí con el código.
+      if (path === '/pieces' && method === 'GET') return json({ pieces: PIECES });
+
+      if (path === '/diag' && method === 'POST') {
+        const data = await request.text();
+        if (data.length > 200000) return json({ error: 'grande' }, 413);
+        await env.DB.prepare('INSERT INTO diag (ts, ua, data) VALUES (?, ?, ?)').bind(Date.now(), request.headers.get('user-agent'), data).run();
+        return json({ ok: true });
+      }
+      if (path === '/diag' && method === 'GET') {
+        const { results } = await env.DB.prepare('SELECT id, ts, ua, data FROM diag ORDER BY id DESC LIMIT 20').all();
+        return json({ diag: results });
+      }
+
+      if (path.startsWith('/recordings/')) {
+        const key = decodeURIComponent(path.slice('/recordings/'.length));
+        if (!/^[A-Za-z0-9_\-./#]{3,120}$/.test(key) || key.includes('..')) return json({ error: 'datos' }, 400);
+        if (method === 'PUT') {
+          const body = await request.arrayBuffer();
+          if (body.byteLength > 8_000_000) return json({ error: 'grande' }, 413);
+          await env.GRABACIONES.put(key, body, { httpMetadata: { contentType: request.headers.get('content-type') ?? 'application/octet-stream' } });
+          return json({ ok: true, key });
+        }
+        if (method === 'GET') {
+          const obj = await env.GRABACIONES.get(key);
+          if (!obj) return json({ error: 'no_existe' }, 404);
+          return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'private, max-age=3600' } });
+        }
+        if (method === 'DELETE') {
+          await env.GRABACIONES.delete(key);
+          return json({ ok: true });
+        }
+      }
+      if (path === '/recordings' && method === 'GET') {
+        const prefix = url.searchParams.get('prefix') ?? '';
+        const list = await env.GRABACIONES.list({ prefix, limit: 200 });
+        return json({ recordings: list.objects.map((o) => ({ key: o.key, size: o.size, uploaded: o.uploaded })) });
+      }
+
+      return json({ error: 'no_existe' }, 404);
+    } catch (err) {
+      console.error(err);
+      return json({ error: 'interno' }, 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;

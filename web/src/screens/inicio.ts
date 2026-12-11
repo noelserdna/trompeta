@@ -1,0 +1,131 @@
+// Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
+import { h, tap } from '../ui/dom';
+import { cat, roundButton, screen, show } from '../ui/common';
+import { store } from '../store';
+import { WORLDS, type Level } from '../music/curriculum';
+import { currentLevel, dayOf, dueItems, levelDone, levelOpen, levelProgress } from '../state';
+import { cachedHomework, loadHomework, type Homework } from '../homework';
+import { excerpt } from '../music/score';
+import { loadPieces, pieceById } from '../pieces';
+import { say } from '../speech';
+import { unlockAudio } from '../audio/player';
+import { nameOf } from '../games/words';
+import { avatar, perfiles } from './perfiles';
+import { sesion } from './sesion';
+import { pieza } from './pieza';
+import { cuaderno } from './cuaderno';
+import { escalera } from './escalera';
+import { ritmo } from './ritmo';
+import { familia } from './familia';
+
+export async function openLevel(level: Level): Promise<void> {
+  const back = () => void inicio();
+  if (level.kind === 'notas') return sesion({ level, title: level.title, onExit: back });
+  if (level.kind === 'escalera') return escalera(back);
+  const score = await pieceById(level.piece!.id);
+  if (!score) return back();
+  const part = excerpt(score, level.piece!.from, level.piece!.to);
+  if (level.intro) say(level.intro);
+  pieza({ score: part, title: level.title, doneKey: part.id, onExit: back });
+}
+
+export async function openHomework(hw: Homework): Promise<void> {
+  const back = () => void inicio();
+  if (hw.notes.length) return sesion({ notes: hw.notes, title: 'Deberes de esta semana', onExit: () => (hw.piece ? void openHomeworkPiece(hw, back) : back()) });
+  if (hw.piece) return openHomeworkPiece(hw, back);
+  back();
+}
+
+async function openHomeworkPiece(hw: Homework, back: () => void): Promise<void> {
+  const score = await pieceById(hw.piece!);
+  if (!score) return back();
+  const part = hw.from !== undefined && hw.to !== undefined ? excerpt(score, hw.from, hw.to) : score;
+  pieza({ score: part, title: `Deberes · ${score.title}`, tempo: hw.tempo, doneKey: part.id, onExit: back });
+}
+
+export async function inicio(): Promise<void> {
+  const p = store.profile;
+  if (!p) return perfiles();
+  const st = store.state;
+  const cur = currentLevel(st);
+  const today = st.sessionsByDay[dayOf(Date.now())] ?? 0;
+  const due = dueItems(st).length;
+  void loadPieces();
+
+  const greeting = st.sessions === 0 ? `¡Hola, ${p.nick}! Soy tu gato trompetista. ¿Empezamos?` : today >= 2 ? `¡Cuánto has practicado hoy, ${p.nick}!` : `¡Hola, ${p.nick}! ¿Seguimos?`;
+  const bubble = h('div', { class: 'bocadillo' }, greeting, h('small', {}, `Vas por «${cur.title}».`));
+  const hwSlot = h('div');
+  const go = (fn: () => void) => () => {
+    void unlockAudio();
+    fn();
+  };
+
+  const worlds = WORLDS.map((w) => {
+    const open = w.levels.some((l) => levelOpen(st, l));
+    return h('div', { class: `mundo${open ? '' : ' cerrado'}` },
+      h('h2', {}, `${w.n} · ${w.name}`),
+      h('div', { class: 'niveles' }, ...w.levels.map((l) => {
+        const done = levelDone(st, l);
+        const isOpen = levelOpen(st, l);
+        const b = h('button', { class: `nivel${done ? ' hecho' : ''}${l.id === cur.id ? ' actual' : ''}${isOpen ? '' : ' cerrado'}` },
+          h('span', {}, `${done ? '★ ' : isOpen ? '' : '🔒 '}${l.kind === 'notas' ? l.notes.map(nameOf).join(' · ') : l.title}`),
+          h('div', { class: 'avance' }, (() => {
+            const i = h('i');
+            i.style.width = `${Math.round(levelProgress(st, l) * 100)}%`;
+            return i;
+          })()),
+        );
+        if (isOpen) tap(b, go(() => void openLevel(l)));
+        return b;
+      })),
+    );
+  });
+
+  const shortcut = (icon: string, label: string, fn: () => void) => {
+    const b = h('button', { class: 'atajo' }, h('span', {}, icon), label);
+    tap(b, go(fn));
+    return b;
+  };
+  const main = h('button', { class: 'btn', style: 'font-size:32px;min-height:88px' }, `▶ ${st.sessions === 0 ? 'Empezar' : 'Seguir'}`);
+  tap(main, go(() => void openLevel(cur)));
+
+  const root = screen(
+    h('div', { class: 'barra-sup' },
+      (() => {
+        const b = h('button', { style: 'display:flex;align-items:center;gap:12px;font-size:24px;font-weight:900', 'aria-label': 'Cambiar de jugador' }, avatar(p, 'peque'), p.nick);
+        tap(b, () => {
+          store.leave();
+          void perfiles();
+        });
+        return b;
+      })(),
+      h('div', { class: 'hueco' }),
+      roundButton('👪', 'Zona de mayores', () => familia()),
+    ),
+    h('div', { class: 'inicio' },
+      h('div', { class: 'lado' }, bubble, h('div', { class: 'luna' }, cat(today >= 2 ? 'duerme' : 'saluda', 300)), main),
+      h('div', { class: 'centro' },
+        hwSlot,
+        h('div', { class: 'atajos' },
+          shortcut('🔁', due ? `Repaso (${due})` : 'Repaso', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })),
+          shortcut('📒', 'Mi cuaderno', () => void cuaderno()),
+          shortcut('🥁', 'Ritmo', () => ritmo()),
+          shortcut('🎺', 'Toco libre', () => void import('./libre').then((m) => m.libre())),
+        ),
+        ...worlds,
+      ),
+    ),
+  );
+  show(root);
+  setTimeout(() => root.querySelector('.nivel.actual')?.scrollIntoView({ block: 'center' }), 60);
+
+  const paintHomework = (hw: Homework | null) => {
+    if (!hw || (!hw.notes.length && !hw.piece)) return hwSlot.replaceChildren();
+    const b = h('button', { class: 'tarjeta deberes' }, h('span', { class: 'icono' }, '📌'),
+      h('div', {}, h('b', {}, 'Deberes de esta semana'), h('span', {}, hw.text || hw.notes.map(nameOf).join(' · '))));
+    tap(b, go(() => void openHomework(hw)));
+    hwSlot.replaceChildren(b);
+  };
+  paintHomework(cachedHomework(p.id));
+  paintHomework(await loadHomework(p.id));
+}
