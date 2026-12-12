@@ -65,6 +65,19 @@ export function say(text: string, force = false): void {
   }
 }
 
+/**
+ * Espera a que el gato termine de hablar. En el iPad la voz baja o corta el resto del sonido, así
+ * que una nota que suene a la vez que la frase no se oye: las notas van siempre después.
+ */
+export async function afterSpeech(maxMs = 8000): Promise<void> {
+  if (!enabled || !('speechSynthesis' in window)) return;
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  await pause(200); // la voz tarda un instante en figurar como «hablando»
+  const t0 = performance.now();
+  while ((speechSynthesis.speaking || speechSynthesis.pending) && performance.now() - t0 < maxMs) await pause(100);
+  await pause(250);
+}
+
 export function hush(): void {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
 }

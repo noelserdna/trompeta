@@ -14,7 +14,7 @@ import { displayName, fromMidi, LETTER_NAMES, midi, note as mkNote, parseNote, n
 import { sameValveNotes, sameValves, soundingWith, valvesFor, valvesLabel, type Valves } from '../music/fingerings';
 import { chime, playWritten } from '../audio/player';
 import { stopListening } from '../audio/listen';
-import { say } from '../speech';
+import { say, afterSpeech } from '../speech';
 
 export interface SessionOptions extends Target {
   title: string;
@@ -152,8 +152,13 @@ export function sesion(opts: SessionOptions): void {
     const how = `Se toca ${valvesText(id)}.`;
     sayAgain = `${levelIntro ? levelIntro + ' ' : ''}${text} ${how}`;
     say(sayAgain);
-    const sound = playWritten(midi(n), 1.6);
-    current.stop = () => sound.stop();
+    let alive = true;
+    let sound: { stop(): void } | null = null;
+    void afterSpeech().then(() => alive && (sound = playWritten(midi(n), 1.6)));
+    current.stop = () => {
+      alive = false;
+      sound?.stop();
+    };
     practiced.add(id);
     return h('div', { class: 'pregunta' },
       h('div', { class: 'tarjeta papel' },
@@ -352,12 +357,15 @@ export function sesion(opts: SessionOptions): void {
   // ───────── Oído: ¿sube o baja? ─────────
   function oido(a: string, b: string): HTMLElement {
     const up = midiOf(b) > midiOf(a);
+    let alive = true;
+    current.stop = () => (alive = false);
     const play = async () => {
+      await afterSpeech(); // si suenan a la vez que la frase, en el iPad no se oyen
+      if (!alive) return;
       playWritten(midiOf(a), 0.9);
       await wait(1000);
-      playWritten(midiOf(b), 1.1);
+      if (alive) playWritten(midiOf(b), 1.1);
     };
-    void play();
     const answer = (saidUp: boolean) => {
       if (saidUp === up) celebrate(null, next);
       else {
@@ -365,13 +373,15 @@ export function sesion(opts: SessionOptions): void {
         sheet('casi', `Casi. La segunda ${up ? 'sube: es más aguda' : 'baja: es más grave'}.`, 'Escúchalas otra vez.', [button('Seguir', next)]);
       }
     };
-    return h('div', { class: 'pregunta una' },
+    const el = h('div', { class: 'pregunta una' },
       h('div', { class: 'manos' },
         cat('escucha', 190),
         prompt('Cierra los ojos y escucha. La segunda nota…'),
-        h('div', { class: 'opciones' }, button('Sube ↗', () => answer(true), 'claro'), button('🔊', () => void play(), 'fantasma'), button('Baja ↘', () => answer(false), 'claro')),
+        h('div', { class: 'opciones' }, button('Sube ↗', () => answer(true), 'claro'), button('🔊 Otra vez', () => void play(), 'fantasma'), button('Baja ↘', () => answer(false), 'claro')),
       ),
     );
+    void play(); // después de `prompt`, para que espere a esa frase
+    return el;
   }
 
   // ───────── Dirección en el pentagrama ─────────

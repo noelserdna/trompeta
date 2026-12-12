@@ -115,6 +115,8 @@ export interface Playing {
 /** Toca una nota por su MIDI REAL. */
 export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1): Playing {
   const c = audio();
+  // Tras hablar el gato o volver de otra app, iPadOS puede dejar el contexto interrumpido.
+  if (c.state !== 'running') void c.resume().catch(() => undefined);
   const t0 = Math.max(c.currentTime, when || c.currentTime) + 0.01;
   const env = c.createGain();
   env.connect(master!);
