@@ -20,7 +20,8 @@ export function audio(): AudioContext {
     // Además, Safari solo acepta arrancar el sonido al LEVANTAR el dedo (touchend/click), no al apoyarlo.
     const wake = () => {
       void resumeAudio();
-      unmuteOldSafari();
+      if (!micOpen) setPlaybackSession();
+      unmuteSafari();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') silent?.pause();
@@ -31,11 +32,16 @@ export function audio(): AudioContext {
   return ctx;
 }
 
-// En iPad anteriores a iPadOS 16.4 no existe `navigator.audioSession` y el modo silencio apaga todo
-// el sonido de Web Audio. Un <audio> en bucle con silencio hace que el sistema lo trate como música.
+// Con el iPad en modo silencio, Safari apaga el sonido de Web Audio (las notas) aunque la voz sí se
+// oiga. Un <audio> en bucle con silencio hace que el sistema lo trate como música y deje de apagarlo.
+// Se usa siempre en iPad/iPhone: `navigator.audioSession` por sí solo no ha bastado en un iPad real.
 let silent: HTMLAudioElement | null = null;
-function unmuteOldSafari(): void {
-  if ('audioSession' in navigator) return;
+let micOpen = false;
+/** El micrófono avisa de cuándo está abierto, para no pisarle la sesión de audio. */
+export function setMicOpen(open: boolean): void {
+  micOpen = open;
+}
+function unmuteSafari(): void {
   if (!/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
   if (!silent) {
     const rate = 8000;

@@ -1,6 +1,6 @@
 // Micrófono: se abre solo mientras se toca y se cierra al salir, porque en iPadOS capturar
 // cambia la sesión de audio y empeora el sonido del altavoz.
-import { audio, resumeAudio, setPlaybackSession } from './player';
+import { audio, resumeAudio, setMicOpen, setPlaybackSession } from './player';
 import { detectPitch, type PitchResult } from './pitch';
 
 export interface MicInfo {
@@ -12,6 +12,7 @@ export class Mic {
   private stream: MediaStream | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
+  private sink: GainNode | null = null;
   private buf = new Float32Array(2048);
   private raf = 0;
   info: MicInfo | null = null;
@@ -24,12 +25,14 @@ export class Mic {
     await resumeAudio();
     // Safari rechaza capturar («AudioSession category is not compatible with audio capture») si la
     // sesión está en modo solo reproducción: hay que pasarla a reproducir y grabar ANTES de pedir el micro.
+    setMicOpen(true);
     setPlaybackSession('play-and-record');
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
       });
     } catch (err) {
+      setMicOpen(false);
       setPlaybackSession('playback');
       throw err;
     }
@@ -39,6 +42,11 @@ export class Mic {
     this.analyser = c.createAnalyser();
     this.analyser.fftSize = 2048;
     this.source.connect(this.analyser);
+    // Safari no procesa un nodo que no llega a la salida: se conecta con volumen cero para que el
+    // analizador reciba el micrófono (sin esto todas las lecturas salían vacías en el iPad).
+    this.sink = c.createGain();
+    this.sink.gain.value = 0;
+    this.analyser.connect(this.sink).connect(c.destination);
     this.info = { sampleRate: c.sampleRate, settings: this.stream.getAudioTracks()[0].getSettings() };
     const loop = () => {
       if (!this.analyser) return;
@@ -65,6 +73,9 @@ export class Mic {
   stop(): void {
     cancelAnimationFrame(this.raf);
     this.source?.disconnect();
+    this.sink?.disconnect();
+    this.sink = null;
+    setMicOpen(false);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.source = null;

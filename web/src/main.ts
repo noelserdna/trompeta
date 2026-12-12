@@ -60,7 +60,7 @@ void boot();
 
 // Una vez por versión: tras el primer toque, manda al servidor de la familia qué dispositivo es y
 // si el sonido ha arrancado, para poder diagnosticar el iPad sin tenerlo delante.
-const DIAG = 'trompeta.diag.v2';
+const DIAG = 'trompeta.diag.v3';
 if (!localStorage.getItem(DIAG)) {
   const report = () => {
     window.removeEventListener('touchend', report, true);
@@ -72,6 +72,7 @@ if (!localStorage.getItem(DIAG)) {
         kind: 'arranque',
         audioSession: 'audioSession' in navigator,
         ctx: audio().state,
+        sessionType: (navigator as unknown as { audioSession?: { type: string } }).audioSession?.type ?? null,
         sampleRate: audio().sampleRate,
         voices: 'speechSynthesis' in window ? speechSynthesis.getVoices().filter((v) => v.lang.startsWith('es')).length : -1,
         standalone: !!nav.standalone,
