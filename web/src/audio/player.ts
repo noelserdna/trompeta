@@ -226,33 +226,55 @@ export function chime(kind: 'ok' | 'soft' | 'win'): void {
   });
 }
 
-/** Ronroneo: aire grave que late unas 25 veces por segundo, subiendo y bajando como la respiración. */
-export function purr(): void {
-  const rate = 24000;
-  const render = () => {
-    const out = new Float32Array(rate * 1.6);
-    let low = 0;
-    let band = 0;
-    for (let i = 0; i < out.length; i++) {
-      const t = i / rate;
-      const noise = Math.random() * 2 - 1;
-      low += 0.09 * (noise - low); // deja pasar hasta ~350 Hz, lo que un altavoz pequeño puede dar
-      band += 0.02 * (low - band);
-      const beat = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * 25 * t), 2);
-      out[i] = (low - band) * beat * Math.sin((Math.PI * t) / 1.6) * 2.6;
-    }
-    return out;
-  };
+// ───────── Voz del gato: grabaciones reales (scripts/sonidos-gato.sh) ─────────
+const CAT = ['miau1', 'miau2', 'miau3', 'miau4', 'miau5', 'ronroneo'];
+const catBuffers = new Map<string, AudioBuffer>();
+let catLoading: Promise<unknown> | null = null;
+
+export function loadCat(): Promise<unknown> {
+  return (catLoading ??= Promise.all(
+    CAT.map(async (name) => {
+      const res = await fetch(`/audio/${name}.m4a`);
+      catBuffers.set(name, await audio().decodeAudioData(await res.arrayBuffer()));
+    }),
+  ).catch((e) => {
+    catLoading = null; // sin conexión la primera vez: se reintenta al volver a hacer falta
+    trace(`gato sin sonidos: ${(e as Error).message}`);
+  }));
+}
+
+async function playCat(name: string, gain: number): Promise<void> {
+  await loadCat();
+  const buf = catBuffers.get(name);
+  if (!buf) return;
+  trace(`gato ${name}`);
   if (mode === 'fichero') {
-    playFile('ronroneo', render, 0, () => undefined);
+    playFile(`gato-${name}`, () => renderSample(buf, 1, buf.duration, gain), 0, (e) => trace(`gato ${name}: ${e}`));
     return;
   }
   const c = audio();
-  const data = render();
-  const buf = c.createBuffer(1, data.length, rate);
-  buf.getChannelData(0).set(data);
   const src = c.createBufferSource();
+  const g = c.createGain();
+  g.gain.value = gain;
   src.buffer = buf;
-  src.connect(master!);
+  src.connect(g).connect(master!);
   src.start();
+}
+
+let lastMeow = 0;
+let meowAt = -9999;
+/** Un maullido distinto del anterior. `gapMs`: no maúlla si lo ha hecho hace menos de ese tiempo. */
+export function meow(gapMs = 700): void {
+  if (performance.now() - meowAt < gapMs) return;
+  meowAt = performance.now();
+  lastMeow = (lastMeow + 1 + Math.floor(Math.random() * 4)) % 5;
+  void playCat(`miau${lastMeow + 1}`, 0.8);
+}
+
+let purrAt = -9999;
+/** Ronroneo de unos cinco segundos; si ya está ronroneando, sigue con el mismo. */
+export function purr(): void {
+  if (performance.now() - purrAt < 4700) return;
+  purrAt = performance.now();
+  void playCat('ronroneo', 1);
 }

@@ -1233,3 +1233,80 @@ p {
     grid-template-rows: minmax(0, 1fr) auto;
   }
 }
+
+/* Jugar con el gato */
+.alfombra {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin-top: 10px;
+  border-radius: 32px;
+  overflow: hidden;
+  touch-action: none;
+  background:
+    radial-gradient(ellipse 46% 42% at 50% 56%, #8f7fe0 0 58%, #ffe3a0 58.4% 63%, #35b9ab 63.4% 82%, #ffe3a0 82.4% 87%, #6f62c8 87.4% 99.6%, transparent 100%),
+    linear-gradient(#34397f, #4a4f9e);
+  box-shadow: inset 0 0 0 4px rgba(255, 255, 255, 0.1);
+}
+.alfombra .pista {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 800;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+.alfombra .pista.fuera {
+  opacity: 0;
+}
+.cazador,
+.juguete {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.cazador img {
+  position: absolute;
+  left: 0;
+  bottom: 18%;
+  width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+  visibility: hidden;
+  filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.35));
+}
+.cazador img.ver {
+  visibility: visible;
+}
+.juguete .icono {
+  display: block;
+  font-size: 66px;
+  line-height: 1;
+}
+.icono.lucecita {
+  width: 30px;
+  height: 30px;
+  margin: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 18%, #7dffb0 40%, #1fd67a 75%);
+  box-shadow: 0 0 22px 9px rgba(80, 255, 160, 0.65);
+}
+.siesta {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+@media (orientation: landscape) {
+  .casa .pestana {
+    font-size: 18px;
+  }
+}

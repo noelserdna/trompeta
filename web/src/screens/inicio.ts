@@ -9,7 +9,7 @@ import { cachedHomework, loadHomework, type Homework } from '../homework';
 import { excerpt } from '../music/score';
 import { loadPieces, pieceById } from '../pieces';
 import { say } from '../speech';
-import { unlockAudio } from '../audio/player';
+import { loadCat, meow, unlockAudio } from '../audio/player';
 import { nameOf } from '../games/words';
 import { avatar, perfiles } from './perfiles';
 import { sesion } from './sesion';
@@ -94,9 +94,13 @@ export async function inicio(): Promise<void> {
   const pic = cat(sleeping ? 'duerme' : 'saluda', 300);
   const moon = h('div', { class: 'luna' }, pic);
   // Dormido se le acaricia; despierto, al tocarlo se va a su casa.
+  void loadCat();
   if (sleeping) caricias(moon, pic);
   else pic.classList.add('tocable');
-  if (!sleeping) tap(pic, go(() => gato()));
+  if (!sleeping) tap(pic, go(() => {
+    gato();
+    meow();
+  }));
 
   const root = screen(
     h('div', { class: 'barra-sup' },

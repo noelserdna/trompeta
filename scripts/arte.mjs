@@ -6,7 +6,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = process.argv[2];
-const POSES = ['guia', 'toca', 'celebra', 'animo', 'escucha', 'senala', 'duerme', 'saluda', 'cara', 'come'];
+const POSES = ['guia', 'toca', 'celebra', 'animo', 'escucha', 'senala', 'duerme', 'saluda', 'cara', 'come', 'corre', 'acecha', 'atrapa'];
+const NO_HORN = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
+const GREEN = ['come', 'corre', 'acecha', 'atrapa']; // dibujadas ya con los ojos verdes
 const SUITS = ['', '-esmoquin', '-abejita'];
 // Degradado de cada trompeta, de la sombra al brillo.
 const COLORS = {
@@ -62,7 +64,7 @@ for (const pose of POSES) {
     if (!existsSync(file)) continue;
     const { data: d, info: { width: W, height: H } } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     // Ojos: de amarillo a verde (los disfraces ya vienen con ojos verdes).
-    if (!suit) for (const part of goldParts(d, W, H)) {
+    if (!suit && !GREEN.includes(pose)) for (const part of goldParts(d, W, H)) {
       if (part.px.length < 900 || part.px.length > 8000 || part.top > 440) continue;
       const zone = grow(part.px, W, H, 12);
       for (let i = 0; i < W * H; i++) if (zone[i] && d[i * 4] > d[i * 4 + 2] + 12 && d[i * 4 + 1] > d[i * 4 + 2]) {
@@ -76,7 +78,7 @@ for (const pose of POSES) {
     const save = (data, name) => sharp(data, { raw: { width: W, height: H, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 })
       .resize({ width: 560, height: 560, fit: 'inside' }).webp({ quality: 84, alphaQuality: 92 }).toFile(`web/public/gato/${name}.webp`);
     await save(d, `${pose}${suit}`);
-    if (pose === 'cara' || pose === 'come') { console.log(pose + suit); continue; }
+    if (NO_HORN.includes(pose)) { console.log(pose + suit); continue; }
 
     const parts = goldParts(d, W, H, suit === '-abejita' ? near : null);
     const main = parts[0];

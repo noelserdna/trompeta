@@ -1,14 +1,14 @@
 // La casa del gato: gastar lo ganado practicando. Darle de comer arrastrando la comida hasta él,
-// ponerle disfraces, cambiarle la trompeta y acariciarlo dormido.
+// ponerle disfraces, cambiarle la trompeta, jugar con él (juego.ts) y acariciarlo dormido.
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { h, tap } from '../ui/dom';
 import { button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
 import { store } from '../store';
-import { say } from '../speech';
-import { purr } from '../audio/player';
+import { afterSpeech, say } from '../speech';
+import { loadCat, meow, purr } from '../audio/player';
 import { inicio } from './inicio';
-
+import { jugar, toyPic, TOYS, type Toy } from './juego';
 
 interface Food { id: string; icon: string; name: string; price: number; yum: string }
 export const FOODS: Food[] = [
@@ -43,10 +43,10 @@ function heart(box: HTMLElement, x: number, y: number, icon = '💚'): void {
 
 /** Acariciar al gato dormido: al pasar el dedo salen corazones y ronronea. */
 export function caricias(box: HTMLElement, img: HTMLElement): void {
+  void loadCat();
   box.classList.add('mimos');
   let run = 0;
   let last: { x: number; y: number } | null = null;
-  let lastPurr = 0;
   const at = (ev: PointerEvent) => {
     const r = box.getBoundingClientRect();
     return { x: ev.clientX - r.left, y: ev.clientY - r.top };
@@ -54,10 +54,7 @@ export function caricias(box: HTMLElement, img: HTMLElement): void {
   const pet = (p: { x: number; y: number }) => {
     heart(box, p.x, p.y, Math.random() < 0.25 ? '💤' : '💚');
     img.classList.add('gustito');
-    if (performance.now() - lastPurr > 1500) {
-      lastPurr = performance.now();
-      purr();
-    }
+    purr();
   };
   img.addEventListener('pointerdown', (ev) => {
     ev.preventDefault();
@@ -84,21 +81,34 @@ export function caricias(box: HTMLElement, img: HTMLElement): void {
   img.addEventListener('pointercancel', end);
 }
 
-type Tab = 'comida' | 'disfraces' | 'trompetas';
+type Tab = 'comida' | 'juguetes' | 'disfraces' | 'trompetas';
 
 export function gato(tab: Tab = 'comida', asleep = false): void {
   const st = store.state;
   const pic = cat(asleep ? 'duerme' : 'saluda', 420);
   const stage = h('div', { class: 'luna escenario' }, pic);
-  const note = h('div', { class: 'bocadillo' }, asleep ? 'Shhh… está dormido.' : '¡Miau! ¿Qué hacemos?', h('small', {}, asleep ? 'Acarícialo con el dedo.' : 'Las monedas se ganan practicando y, sobre todo, tocando.'));
+  const note = h('div', { class: 'bocadillo' }, asleep ? 'Shhh… está dormido.' : '¿Qué hacemos?', h('small', {}, asleep ? 'Acarícialo con el dedo.' : 'Las monedas se ganan practicando y, sobre todo, tocando.'));
   const tell = (text: string, small = '') => {
     note.replaceChildren(text, h('small', {}, small));
     say(text);
   };
   const face = (pose: Pose) => (pic.src = catSrc(pose));
+  void loadCat();
   if (asleep) caricias(stage, pic);
+  else {
+    // Despierto, al tocarlo contesta.
+    pic.classList.add('tocable');
+    tap(pic, () => {
+      meow();
+      const r = stage.getBoundingClientRect();
+      heart(stage, r.width / 2, r.height * 0.3);
+      pic.classList.remove('bota');
+      void pic.offsetWidth;
+      pic.classList.add('bota');
+    });
+  }
 
-  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['disfraces', '👗 Disfraces'], ['trompetas', '🎺 Trompetas']] as [Tab, string][]).map(([id, label]) => {
+  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', '🎺 Trompetas']] as [Tab, string][]).map(([id, label]) => {
     const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, label);
     tap(b, () => gato(id));
     return b;
@@ -120,6 +130,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     money.replaceChildren(coin(), String(coins(store.state)));
     pic.classList.add('mastica');
     tell(f.yum);
+    void afterSpeech(3000).then(purr);
     const r = stage.getBoundingClientRect();
     for (let i = 0; i < 5; i++) setTimeout(() => heart(stage, r.width * (0.3 + Math.random() * 0.4), r.height * (0.2 + Math.random() * 0.3)), i * 130);
     setTimeout(() => {
@@ -177,6 +188,33 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     return el;
   }
 
+  // ───────── Comprar ─────────
+  function ask(t: Thing, key: string, thanks: string, then?: () => void): void {
+    tell('¿Lo compramos?', `${t.name}: ${t.price} monedas. Te quedarán ${coins(store.state) - t.price}.`);
+    note.append(h('div', { class: 'opciones' }, button('¡Sí!', () => {
+      store.emit('buy', { id: key, price: t.price });
+      then?.();
+      gato(tab);
+      confettiBurst();
+      say(thanks);
+      void store.flush();
+    }, 'turquesa peque'), button('No', () => gato(tab), 'peque')));
+  }
+
+  // ───────── Juguetes ─────────
+  function toyItem(t: Toy): HTMLElement {
+    const key = `toy:${t.id}`;
+    const owned = !t.price || st.owned.includes(key);
+    const b = h('button', { class: `cosa${owned ? ' puesta' : coins(st) < t.price ? ' cara' : ''}` }, toyPic(t), t.name,
+      owned ? h('small', {}, '▶ Jugar') : h('small', {}, coin(), String(t.price)));
+    tap(b, () => {
+      if (owned) return jugar(t, () => gato('juguetes'), () => gato('juguetes', true));
+      if (coins(store.state) < t.price) return tell('Aún no llega.', `Faltan ${t.price - coins(store.state)} monedas: se ganan practicando.`);
+      ask(t, key, '¡Un juguete nuevo!', meow);
+    });
+    return b;
+  }
+
   // ───────── Disfraces y trompetas ─────────
   function wearable(slot: 'suit' | 'horn', t: Thing | null): HTMLElement {
     const id = t?.id ?? '';
@@ -196,20 +234,13 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       if (coins(store.state) < t!.price) return tell('Aún no llega.', `Faltan ${t!.price - coins(store.state)} monedas: se ganan practicando.`);
       // Antes de gastar se prueba y se pregunta: sin compras por un toque sin querer.
       pic.src = slot === 'suit' ? catSrc('saluda', id) : catSrc('saluda', st.suit, id);
-      tell(`¿Lo compramos?`, `${t!.name}: ${t!.price} monedas. Te quedarán ${coins(store.state) - t!.price}.`);
-      note.append(h('div', { class: 'opciones' }, button('¡Sí!', () => {
-        store.emit('buy', { id: key, price: t!.price });
-        store.emit('wear', { slot, id });
-        gato(tab);
-        confettiBurst();
-        say('¡Qué guapo estoy!');
-        void store.flush();
-      }, 'turquesa peque'), button('No', () => gato(tab), 'peque')));
+      ask(t!, key, '¡Qué guapo estoy!', () => store.emit('wear', { slot, id }));
     });
     return b;
   }
 
   if (tab === 'comida') panel.append(...FOODS.map(foodItem));
+  else if (tab === 'juguetes') panel.append(...TOYS.map(toyItem));
   else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)));
   else panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
 

@@ -47,3 +47,4 @@ que git ignora.
 
 - Glifos musicales de [Bravura](https://github.com/steinbergmedia/bravura) (SIL Open Font License).
 - Muestras de trompeta de [VSCO 2 Community Edition](https://vis.versilstudios.com/vsco-community.html) (CC0).
+- Voz del gato: [NoTrip.ogg](https://commons.wikimedia.org/wiki/File:NoTrip.ogg) y [Purring_cat.oga](https://commons.wikimedia.org/wiki/File:Purring_cat.oga), de Wikimedia Commons (dominio público).

@@ -5,7 +5,7 @@ import { unlockAudio } from '../audio/player';
 import { store } from '../store';
 import { coins } from '../state';
 
-export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara' | 'come';
+export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara' | 'come' | 'corre' | 'acecha' | 'atrapa';
 
 let cleanup: (() => void) | null = null;
 
@@ -20,13 +20,15 @@ export function show(screen: HTMLElement, onLeave?: () => void): void {
 }
 
 /** Posturas dibujadas con los disfraces. En las demás, con disfraz puesto, sale la de saludar. */
-const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'animo', 'duerme', 'come'];
+const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'animo', 'duerme', 'come', 'corre', 'acecha', 'atrapa'];
+/** Posturas en las que no lleva la trompeta. */
+const NO_HORN: Pose[] = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 
 /** Dibujo del gato con el disfraz y la trompeta que lleva puestos. */
 export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn): string {
   let file: string = pose;
   if (suit && pose !== 'cara') file = `${DRESSED.includes(pose) ? pose : 'saluda'}-${suit}`;
-  return `/gato/${file}${horn && pose !== 'cara' && !file.startsWith('come') ? `.${horn}` : ''}.webp`;
+  return `/gato/${file}${horn && !NO_HORN.includes(pose) ? `.${horn}` : ''}.webp`;
 }
 
 export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
