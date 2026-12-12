@@ -13,7 +13,13 @@ page.on('console', (m) => m.type() === 'error' && problems.push('consola: ' + m.
 page.on('pageerror', (e) => problems.push('error: ' + e.message));
 let shot = 0;
 const snap = async (name) => page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-${name}.png` });
-const press = async (sel, opts) => page.locator(sel).first().dispatchEvent('pointerdown', { button: 0, bubbles: true, ...opts });
+// Fuera de zonas con desplazamiento los botones responden al apoyar el dedo; dentro, al toque completo.
+const press = async (sel, opts) => {
+  const loc = page.locator(sel).first();
+  await loc.waitFor();
+  if (await loc.evaluate((el) => !!el.closest('.mayores, .lista-scroll, .inicio .centro'))) return loc.click();
+  return loc.dispatchEvent('pointerdown', { button: 0, bubbles: true, ...opts });
+};
 const byText = (cls, text) => `${cls}:text-is("${text}")`;
 const pause = (ms) => page.waitForTimeout(ms);
 
@@ -179,6 +185,19 @@ await page.waitForSelector('.mayores', { timeout: 6000 });
 await pause(500);
 await snap('mayores');
 await page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-mayores-entera.png`, fullPage: false });
+// Arrastrar con el dedo sobre las fichas debe desplazar la pantalla y no pulsarlas.
+{
+  const cdp = await ctx.newCDPSession(page);
+  const box = await page.locator('.nota-chip').first().boundingBox();
+  const before = await page.locator('.mayores').evaluate((el) => el.scrollTop);
+  const selBefore = await page.locator('.nota-chip.sel').count();
+  await cdp.send('Input.synthesizeScrollGesture', { x: box.x + 20, y: box.y + 20, yDistance: -300, gestureSourceType: 'touch', speed: 800 });
+  await pause(400);
+  const after = await page.locator('.mayores').evaluate((el) => el.scrollTop);
+  console.log('desplazamiento con el dedo en mayores:', before, '→', after, '| fichas marcadas sin querer:', (await page.locator('.nota-chip.sel').count()) - selBefore);
+  if (after <= before) problems.push('la zona de mayores no se desplaza con el dedo');
+  await page.locator('.mayores').evaluate((el) => el.scrollTo(0, 0));
+}
 await press('.nota-chip:has-text("Do grave")');
 await press('.btn:has-text("+ Cromática subiendo")');
 await pause(900);

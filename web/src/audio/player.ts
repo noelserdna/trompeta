@@ -17,11 +17,49 @@ export function audio(): AudioContext {
     master.connect(ctx.destination);
     setPlaybackSession();
     // iPadOS deja el contexto «interrupted» al volver de otra app: se reintenta en cada toque y al volver.
-    const wake = () => void resumeAudio();
-    document.addEventListener('visibilitychange', wake);
-    window.addEventListener('pointerdown', wake, { capture: true });
+    // Además, Safari solo acepta arrancar el sonido al LEVANTAR el dedo (touchend/click), no al apoyarlo.
+    const wake = () => {
+      void resumeAudio();
+      unmuteOldSafari();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') silent?.pause();
+      else void resumeAudio();
+    });
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, wake, { capture: true, passive: true });
   }
   return ctx;
+}
+
+// En iPad anteriores a iPadOS 16.4 no existe `navigator.audioSession` y el modo silencio apaga todo
+// el sonido de Web Audio. Un <audio> en bucle con silencio hace que el sistema lo trate como música.
+let silent: HTMLAudioElement | null = null;
+function unmuteOldSafari(): void {
+  if ('audioSession' in navigator) return;
+  if (!/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
+  if (!silent) {
+    const rate = 8000;
+    const n = rate / 2;
+    const wav = new Uint8Array(44 + n).fill(128);
+    const v = new DataView(wav.buffer);
+    const text = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+    text(0, 'RIFF');
+    v.setUint32(4, 36 + n, true);
+    text(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true);
+    v.setUint32(28, rate, true);
+    v.setUint16(32, 1, true);
+    v.setUint16(34, 8, true);
+    text(36, 'data');
+    v.setUint32(40, n, true);
+    silent = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
+    silent.loop = true;
+    silent.setAttribute('playsinline', '');
+  }
+  if (silent.paused) void silent.play().catch(() => undefined);
 }
 
 type SessionType = 'playback' | 'play-and-record' | 'auto';

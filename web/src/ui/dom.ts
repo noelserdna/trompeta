@@ -26,16 +26,21 @@ export function clear(el: Element): void {
   while (el.firstChild) el.firstChild.remove();
 }
 
+const SCROLLERS = '.mayores, .lista-scroll, .inicio .centro';
+
 /** Respuesta inmediata al dedo: pointerdown en vez de click (sin los 300 ms ni dobles toques). */
 export function tap(el: HTMLElement, fn: (ev: PointerEvent) => void): void {
+  // Dentro de una zona que se desplaza con el dedo no se puede actuar al apoyarlo: el mismo gesto
+  // que arrastra la pantalla pulsaría el botón. Ahí se espera al toque completo.
+  const scrolls = () => !!el.closest(SCROLLERS);
   el.addEventListener('pointerdown', (ev) => {
-    if (ev.button !== 0) return;
+    if (ev.button !== 0 || scrolls()) return;
     ev.preventDefault();
     fn(ev);
   });
   // Teclado y lectores de pantalla.
   el.addEventListener('click', (ev) => {
-    if ((ev as PointerEvent).pointerType === '' || ev.detail === 0) fn(ev as PointerEvent);
+    if (scrolls() || (ev as PointerEvent).pointerType === '' || ev.detail === 0) fn(ev as PointerEvent);
   });
 }
 

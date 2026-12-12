@@ -223,7 +223,10 @@ p {
 /* ───────── Aplicación ───────── */
 #app {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   overflow: hidden;
   background:
     radial-gradient(2px 2px at 12% 18%, #fff 50%, transparent 51%),
@@ -238,7 +241,10 @@ p {
 }
 .pantalla {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
   padding: max(14px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
@@ -847,7 +853,9 @@ p {
   font-size: 40px;
 }
 .mayores {
-  overflow-y: auto;
+  overflow-y: scroll;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   user-select: text;
   -webkit-user-select: text;
@@ -915,7 +923,10 @@ p {
 .estado-chip.e3 { background: #2ec4b6; }
 .confeti {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   pointer-events: none;
   overflow: hidden;
   z-index: 9;

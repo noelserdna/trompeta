@@ -132,3 +132,31 @@ describe('composición de la sesión', () => {
     expect(itemKey('Mi4', 'leer')).toBe('Mi4|leer');
   });
 });
+
+import { MAX_SAME } from '../web/src/engine';
+describe('sesión en un nivel de una sola nota', () => {
+  it('no repite la misma pregunta más de MAX_SAME veces ni tres veces seguidas', () => {
+    // Perfil que ya conoce el mundo 1 y Fa♯, y entra en el nivel de Si♭ grave.
+    const events: GameEvent[] = [];
+    let ts = Date.now() - 5 * 86400000;
+    const ev = (type: GameEvent['type'], data: Record<string, unknown>) => events.push({ id: `e${events.length}`, profile: 'p', ts: (ts += 60000), type, data });
+    for (const n of ['Sol4', 'Fa4', 'Mi4', 'Re4', 'Do4', 'Fa#4', 'Si3', 'Sib3']) {
+      ev('intro', { note: n });
+      for (let i = 0; i < 3; i++) for (const sk of ['leer', 'pistones']) ev('answer', { item: `${n}|${sk}`, ok: true, ms: 1500, helped: false });
+    }
+    for (let s = 0; s < 6; s++) ev('session', { sid: `s${s}`, n: 12, secs: 100 });
+    const st = derive(events);
+    const level = levelById('3-2')!;
+    for (let seed = 1; seed <= 25; seed++) {
+      let x = seed;
+      const rng = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+      const qs = buildSession(st, { level }, rng);
+      const items = qs.map((q) => ('item' in q ? q.item : q.kind));
+      const counts = new Map<string, number>();
+      qs.forEach((q) => 'item' in q && counts.set(q.item, (counts.get(q.item) ?? 0) + 1));
+      expect(Math.max(0, ...counts.values()), `semilla ${seed}: ${items.join(' ')}`).toBeLessThanOrEqual(MAX_SAME);
+      for (let i = 2; i < items.length; i++) expect(items[i] === items[i - 1] && items[i] === items[i - 2], `semilla ${seed}: ${items.join(' ')}`).toBe(false);
+      expect(qs.length).toBeGreaterThanOrEqual(8);
+    }
+  });
+});

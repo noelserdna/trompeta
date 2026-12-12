@@ -7,6 +7,7 @@ export interface Profile {
   id: string;
   nick: string;
   avatar: string;
+  synced?: boolean; // visto alguna vez en el servidor
 }
 
 const K = {
@@ -58,10 +59,16 @@ class Store {
   async profiles(): Promise<Profile[]> {
     try {
       const { profiles } = await api<{ profiles: Profile[] }>('/profiles');
+      const missing = this.cachedProfiles().filter((p) => !profiles.some((r) => r.id === p.id));
+      // Los que ya estuvieron en el servidor y ya no están se borraron desde otro dispositivo: no se resucitan.
+      for (const p of missing.filter((x) => x.synced)) {
+        localStorage.removeItem(K.events(p.id));
+        localStorage.removeItem(K.seq(p.id));
+      }
       // Perfiles creados sin conexión que aún no han subido.
-      const local = this.cachedProfiles().filter((p) => !profiles.some((r) => r.id === p.id));
-      for (const p of local) await api('/profiles', { method: 'POST', body: JSON.stringify(p) }).catch(() => undefined);
-      const all = [...profiles, ...local];
+      const local = missing.filter((x) => !x.synced);
+      for (const p of local) await api('/profiles', { method: 'POST', body: JSON.stringify({ id: p.id, nick: p.nick, avatar: p.avatar }) }).catch(() => undefined);
+      const all = [...profiles.map((p) => ({ ...p, synced: true })), ...local];
       write(K.profiles, all);
       this.online = true;
       return all;
@@ -97,6 +104,21 @@ class Store {
     this.events = read<GameEvent[]>(K.events(p.id), []);
     this.state = derive(this.events);
     await this.pull();
+    this.reupload(p);
+  }
+
+  /**
+   * Una vez por perfil y dispositivo: vuelve a encolar todo lo guardado aquí. El servidor ignora lo
+   * que ya tiene, así que solo entra lo que le falte (por ejemplo, tras borrar y recrear un perfil).
+   */
+  private reupload(p: Profile): void {
+    const flag = `trompeta.resubido.${p.id}`;
+    if (!this.online || localStorage.getItem(flag) || !this.events.length) return;
+    const queue = read<GameEvent[]>(K.queue, []);
+    const queued = new Set(queue.map((e) => e.id));
+    write(K.queue, [...queue, ...this.events.filter((e) => !queued.has(e.id)).map((e) => ({ ...e, profile: p.id }))]);
+    localStorage.setItem(flag, '1');
+    void this.flush();
   }
 
   leave(): void {
@@ -148,15 +170,19 @@ class Store {
   }
 
   private async doFlush(): Promise<void> {
-    const queue = read<GameEvent[]>(K.queue, []);
-    if (!queue.length) return;
-    try {
-      const { ids } = await api<{ ids: string[] }>('/events', { method: 'POST', body: JSON.stringify({ events: queue.slice(0, 400) }) });
-      const sent = new Set(ids);
-      write(K.queue, read<GameEvent[]>(K.queue, []).filter((e) => !sent.has(e.id)));
-      this.online = true;
-    } catch {
-      this.online = false;
+    for (let round = 0; round < 20; round++) {
+      const queue = read<GameEvent[]>(K.queue, []);
+      if (!queue.length) return;
+      try {
+        const { ids } = await api<{ ids: string[] }>('/events', { method: 'POST', body: JSON.stringify({ events: queue.slice(0, 400) }) });
+        if (!ids.length) return;
+        const sent = new Set(ids);
+        write(K.queue, read<GameEvent[]>(K.queue, []).filter((e) => !sent.has(e.id)));
+        this.online = true;
+      } catch {
+        this.online = false;
+        return;
+      }
     }
   }
 

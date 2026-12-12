@@ -18,6 +18,7 @@ export interface Target {
 
 export const SESSION_SIZE = 12;
 export const MAX_NEW = 3;
+export const MAX_SAME = 3; // veces que una misma pregunta puede salir en una sesión
 
 export type Rng = () => number;
 const pick = <T>(arr: T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)];
@@ -84,13 +85,24 @@ export function buildSession(st: State, target: Target, rng: Rng = Math.random):
   }
   let mixed = shuffle(body, rng);
   if (mixed.length < SESSION_SIZE - head.length) {
-    // Si queda corta, más vueltas a las notas del objetivo (o a cualquiera conocida).
-    const extraNotes = focusKnown.length ? focusKnown : pool;
+    // Si queda corta se completa a medias entre las notas del objetivo y las demás conocidas, y nunca
+    // con la misma pregunta más de MAX_SAME veces: en un nivel de una sola nota salía siempre la misma.
+    const count = new Map<string, number>();
+    const seen = (q: Question) => ('item' in q ? (count.get(q.item) ?? 0) : 0);
+    const add = (q: Question) => 'item' in q && count.set(q.item, seen(q) + 1);
+    [...head, ...mixed].forEach(add);
+    const options = (notes: string[]) => notes.flatMap((n) => SKILLS.filter((sk) => sk === 'leer' || skillOpen(st, n, sk)).map((sk) => skillQ(n, sk)));
+    const focusOpts = options(focusKnown);
+    const otherOpts = options(pool.filter((n) => !focusKnown.includes(n)));
     let guard = 0;
-    while (extraNotes.length && head.length + mixed.length + fillers.length < SESSION_SIZE && guard++ < 40) {
-      const n = pick(extraNotes, rng);
-      const open = SKILLS.filter((sk) => sk === 'leer' || skillOpen(st, n, sk));
-      mixed.push(skillQ(n, pick(open, rng)));
+    while (head.length + mixed.length + fillers.length < SESSION_SIZE && guard++ < 60) {
+      const f = focusOpts.filter((q) => seen(q) < MAX_SAME);
+      const o = otherOpts.filter((q) => seen(q) < MAX_SAME);
+      const from = f.length && (!o.length || rng() < 0.5) ? f : o;
+      if (!from.length) break;
+      const q = { ...pick(from, rng) };
+      add(q);
+      mixed.push(q);
     }
   }
   mixed = mixed.slice(0, Math.max(0, SESSION_SIZE - head.length - fillers.length));
@@ -108,6 +120,12 @@ function spread(qs: Question[]): Question[] {
     if ('item' in a && 'item' in b && a.item === b.item) {
       const j = out.findIndex((q, k) => k > i && !('item' in q && q.item === a.item));
       if (j > 0) [out[i], out[j]] = [out[j], out[i]];
+      else {
+        // No queda nada distinto por delante: se lleva hacia atrás, entre dos preguntas que no sean la misma.
+        const same = (q: Question | undefined) => !!q && 'item' in q && q.item === a.item;
+        const k = out.findIndex((q, m) => m > 0 && m < i - 1 && q.kind !== 'aprende' && out[m - 1].kind !== 'aprende' && !same(q) && !same(out[m - 1]));
+        if (k > 0) out.splice(k, 0, ...out.splice(i, 1));
+      }
     }
   }
   return out;

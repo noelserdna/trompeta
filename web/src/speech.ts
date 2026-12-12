@@ -25,8 +25,33 @@ const spoken = (text: string) =>
     .replace(/[«»]/g, '')
     .replace(/\s+/g, ' ');
 
+// Safari no deja hablar hasta que una frase arranca al levantar el dedo. Hasta entonces se guarda la
+// última frase pedida y se dice en cuanto llega ese gesto.
+let unlocked = false;
+let pending = '';
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const unlock = () => {
+    if (unlocked) return;
+    unlocked = true;
+    const text = pending;
+    pending = '';
+    if (text) say(text);
+    else {
+      try {
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        speechSynthesis.speak(u);
+      } catch {
+        /* sin voz */
+      }
+    }
+  };
+  for (const type of ['touchend', 'click', 'keydown']) window.addEventListener(type, unlock, { capture: true, passive: true });
+}
+
 export function say(text: string, force = false): void {
   if ((!enabled && !force) || !('speechSynthesis' in window)) return;
+  if (!unlocked) pending = text;
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(spoken(text));

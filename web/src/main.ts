@@ -3,14 +3,14 @@ import { api, captureCodeFromUrl, familyCode, setFamilyCode } from './api';
 import { h } from './ui/dom';
 import { button, cat, screen, show } from './ui/common';
 import { store } from './store';
-import { unlockAudio } from './audio/player';
+import { audio, unlockAudio } from './audio/player';
 import { perfiles } from './screens/perfiles';
 import { inicio } from './screens/inicio';
 
 captureCodeFromUrl();
 
 // El audio solo puede arrancar dentro de un toque: se aprovecha el primero, sea donde sea.
-window.addEventListener('pointerdown', () => void unlockAudio(), { once: true, capture: true });
+for (const type of ['pointerdown', 'touchend', 'click']) window.addEventListener(type, () => void unlockAudio(), { once: true, capture: true });
 // Sin zoom por pellizco ni menú contextual: los dedos son para jugar.
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -46,6 +46,34 @@ async function boot(): Promise<void> {
 }
 
 void boot();
+
+// Una vez por versión: tras el primer toque, manda al servidor de la familia qué dispositivo es y
+// si el sonido ha arrancado, para poder diagnosticar el iPad sin tenerlo delante.
+const DIAG = 'trompeta.diag.v2';
+if (!localStorage.getItem(DIAG)) {
+  const report = () => {
+    window.removeEventListener('touchend', report, true);
+    window.removeEventListener('click', report, true);
+    setTimeout(() => {
+      if (!familyCode() || localStorage.getItem(DIAG)) return;
+      const nav = navigator as Navigator & { standalone?: boolean };
+      const data = {
+        kind: 'arranque',
+        audioSession: 'audioSession' in navigator,
+        ctx: audio().state,
+        sampleRate: audio().sampleRate,
+        voices: 'speechSynthesis' in window ? speechSynthesis.getVoices().filter((v) => v.lang.startsWith('es')).length : -1,
+        standalone: !!nav.standalone,
+        screen: [innerWidth, innerHeight, devicePixelRatio],
+        touch: navigator.maxTouchPoints,
+        pending: store.pending(),
+      };
+      void api('/diag', { method: 'POST', body: JSON.stringify(data) }).then(() => localStorage.setItem(DIAG, '1'), () => undefined);
+    }, 4000);
+  };
+  window.addEventListener('touchend', report, true);
+  window.addEventListener('click', report, true);
+}
 // Si el enlace de la familia se abre con la app ya cargada, solo cambia el «#»: se recoge igual.
 window.addEventListener('hashchange', () => {
   if (/[#&]k=/.test(location.hash)) {
