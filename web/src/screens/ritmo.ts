@@ -4,8 +4,9 @@ import { h, pressable, tap, wait } from '../ui/dom';
 import { button, cat, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
 import { renderScore } from '../ui/staff';
 import { parseScore } from '../music/score';
-import { CELLS, RHYTHM_LEVELS, judgeTaps, patternOnsets, patternTokens, type RhythmLevel } from '../music/rhythm';
+import { CELLS, RHYTHM_LEVELS, judgeTaps, onMiddleLine, patternOnsets, patternTokens, plainKey, type RhythmLevel } from '../music/rhythm';
 import { audio, chime, click, playSounding } from '../audio/player';
+import { byHorn } from '../music/instrumento';
 import { store } from '../store';
 import { say } from '../speech';
 import { inicio } from './inicio';
@@ -27,7 +28,7 @@ export function ritmo(): void {
   show(screen(topBar('Ritmo', () => void inicio(), cat('toca', 60)), list));
 }
 
-const scoreOf = (p: string[]) => parseScore({ id: 'r', title: 'Ritmo', subtitle: '', group: 'ritmo', key: 0, time: [4, 4], tempo: TEMPO, score: patternTokens(p) });
+const scoreOf = (p: string[]) => parseScore({ id: 'r', title: 'Ritmo', subtitle: '', group: 'ritmo', key: plainKey(), time: [4, 4], tempo: TEMPO, score: patternTokens(p) });
 
 function nivelRitmo(level: RhythmLevel): void {
   let pi = 0;
@@ -66,7 +67,7 @@ function nivelRitmo(level: RhythmLevel): void {
     };
     tick();
   }
-  const playPattern = (at: number) => patternOnsets(pattern()).forEach((o) => playSounding(69, 0.16, at + o * beat, 0.9));
+  const playPattern = (at: number) => patternOnsets(pattern()).forEach((o) => playSounding(byHorn(69, 57), 0.16, at + o * beat, 0.9));
 
   function step() {
     clearTimeout(timer);
@@ -171,7 +172,7 @@ function nivelRitmo(level: RhythmLevel): void {
   function miniCell(c: string): SVGSVGElement {
     const pad = 4 - CELLS[c].beats;
     const tokens = CELLS[c].tokens + (pad > 0 ? ' ' + (pad === 3 ? 'r:h. '.trim() : pad === 2 ? 'r:h' : 'r:q') : '');
-    const view = renderScore(parseScore({ id: 'c', title: '', subtitle: '', group: 'ritmo', key: 0, time: [4, 4], tempo: TEMPO, score: tokens }), { width: 300, s: 12, showTime: false });
+    const view = renderScore(parseScore({ id: 'c', title: '', subtitle: '', group: 'ritmo', key: plainKey(), time: [4, 4], tempo: TEMPO, score: onMiddleLine(tokens) }), { width: 300, s: 12, showTime: false });
     return view.el;
   }
 

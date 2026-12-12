@@ -1,8 +1,8 @@
 // Comprueba en WebKit (el motor del iPad) que todo lo que se puede pulsar se nota al pulsarlo.
-// Uso: node scripts/botones.mjs URL_BASE CODIGO
+// Uso: node scripts/botones.mjs URL_BASE CODIGO [trompeta|bombardino] [sol|fa]
 import { webkit } from 'playwright';
 
-const [base, code] = process.argv.slice(2);
+const [base, code, instrument = 'trompeta', clef = 'sol'] = process.argv.slice(2);
 const browser = await webkit.launch();
 const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, serviceWorkers: 'block' });
 const page = await ctx.newPage();
@@ -10,7 +10,7 @@ const problems = [];
 page.on('pageerror', (e) => problems.push('error: ' + e.message));
 const H = { 'x-familia': code, 'content-type': 'application/json' };
 const id = `prueba-botones-${Date.now()}`;
-await ctx.request.post(`${base}/api/profiles`, { headers: H, data: { id, nick: 'PruebaBotones', avatar: 'luna' } });
+await ctx.request.post(`${base}/api/profiles`, { headers: H, data: { id, nick: 'PruebaBotones', avatar: 'luna', instrument, clef } });
 let checked = 0;
 
 /** Cada botón de la pantalla, con y sin el estado pulsado: tiene que verse distinto. */
@@ -54,6 +54,14 @@ await page.waitForSelector('.perfil');
 await check('perfiles');
 await page.locator('.perfil:has-text("Nuevo")').click();
 await check('cuenta nueva');
+await page.fill('input.campo', 'Nadie');
+await page.locator('.btn:has-text("¡Vamos!")').click();
+await page.waitForSelector('[data-inst]');
+await check('instrumento');
+await page.locator('[data-inst="bombardino"]').click();
+await page.waitForSelector('[data-clave]');
+await check('clave');
+for (let i = 0; i < 2; i++) await page.locator('.btn:has-text("Volver")').click();
 await page.locator('.btn:has-text("Volver")').click();
 await page.waitForSelector('.perfil:has-text("PruebaBotones")');
 await page.locator('.perfil:has-text("PruebaBotones")').click();
@@ -75,7 +83,7 @@ for (const [label, name] of [['Mi gato', 'gato'], ['Mi cuaderno', 'cuaderno'], [
   await page.locator(`.atajo:has-text("${label}")`).click();
   await check(name);
   if (name === 'gato') {
-    for (const t of ['Juguetes', 'Disfraces']) {
+    for (const t of ['Juguetes', 'Disfraces', instrument === 'bombardino' ? 'Bombardinos' : 'Trompetas']) {
       await page.locator(`.pestana:has-text("${t}")`).click();
       await check(`gato · ${t}`);
     }

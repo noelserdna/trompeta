@@ -1,6 +1,9 @@
 // ¿Quién toca hoy? Solo apodo y color: nada que comparar entre hermanos.
 import { h, tap } from '../ui/dom';
-import { button, cat, follow, screen, show } from '../ui/common';
+import { aviso, button, cat, catSrc, follow, screen, show } from '../ui/common';
+import { renderNotes } from '../ui/staff';
+import { setInstrument, type Clef, type Instrument } from '../music/instrumento';
+import { parseNote } from '../music/notes';
 import { store, type Profile } from '../store';
 import { say } from '../speech';
 import { inicio } from './inicio';
@@ -39,7 +42,7 @@ export async function perfiles(): Promise<void> {
   };
   const plus = () => {
     const b = h('button', { class: 'perfil' }, h('div', { class: 'avatar nuevo' }, '+'), 'Nuevo');
-    tap(b, nuevo);
+    tap(b, () => nuevo());
     return b;
   };
   const found = await store.profiles().catch(() => store.cachedProfiles());
@@ -47,42 +50,72 @@ export async function perfiles(): Promise<void> {
   paint(found);
   if (!found.length && store.online) say('Hola. ¿Cómo te llamas?');
 
-  function nuevo() {
-    let color = 'luna';
+  function nuevo(name = '', chosen = 'luna') {
+    let color = chosen;
     let busy = false;
     const title = h('h1', {}, '¿Cómo te llamas?');
-    const input = h('input', { class: 'campo', placeholder: 'Tu nombre', maxlength: 20, autocomplete: 'off', autocapitalize: 'words' });
+    const input = h('input', { class: 'campo', placeholder: 'Tu nombre', maxlength: 20, autocomplete: 'off', autocapitalize: 'words', value: name });
     const colors = h('div', { class: 'colores' });
     const preview = avatar({ avatar: color });
-    for (const [name, hex] of Object.entries(AVATAR_COLORS)) {
-      const b = h('button', { class: name === color ? 'sel' : '', 'aria-label': name });
+    for (const [id, hex] of Object.entries(AVATAR_COLORS)) {
+      const b = h('button', { class: id === color ? 'sel' : '', 'aria-label': id });
       b.style.background = hex;
       tap(b, () => {
-        color = name;
+        color = id;
         colors.querySelectorAll('button').forEach((x) => x.classList.remove('sel'));
         b.classList.add('sel');
         preview.style.background = hex;
       });
       colors.append(b);
     }
-    const create = async () => {
+    /** Nombre puesto: ahora, qué toca. */
+    const onward = () => {
       const nick = input.value.trim();
       if (!nick) {
         input.focus();
-        return;
+        return aviso('Escribe tu nombre');
       }
+      input.blur();
+      pickInstrument(nick);
+    };
+    const pickInstrument = (nick: string) => {
+      const card = (id: Instrument, label: string) => {
+        const b = h('button', { class: 'tarjeta eleccion', 'data-inst': id }, h('img', { src: catSrc('toca', '', '', id), alt: '', draggable: 'false' }), label);
+        tap(b, () => (id === 'bombardino' ? pickClef(nick) : follow(b, create(nick, id, 'sol'))));
+        return b;
+      };
+      ask('¿Qué tocas?', '', [card('trompeta', 'Trompeta'), card('bombardino', 'Bombardino')], () => nuevo(nick, color));
+    };
+    const pickClef = (nick: string) => {
+      const card = (id: Clef, label: string, small: string) => {
+        setInstrument('bombardino', id); // solo para dibujar la clave de la tarjeta
+        const b = h('button', { class: 'tarjeta eleccion', 'data-clave': id }, renderNotes({ notes: [parseNote('Sol4')] }).el, label, h('small', {}, small));
+        setInstrument();
+        tap(b, () => follow(b, create(nick, 'bombardino', id)));
+        return b;
+      };
+      ask('¿Cómo son tus partituras?', 'Mira el dibujo con el que empieza cada línea. Un mayor puede cambiarlo después.',
+        [card('fa', 'Clave de fa', 'La más habitual'), card('sol', 'Clave de sol', 'Se lee como la trompeta')], () => pickInstrument(nick));
+    };
+    /** Pregunta con tarjetas grandes: tocar una es contestar. */
+    const ask = (question: string, small: string, cards: HTMLElement[], goBack: () => void) => {
+      say(question);
+      show(screen(h('div', { class: 'perfiles' }, h('h1', {}, question), small ? h('p', { class: 'aviso-nube' }, small) : null,
+        h('div', { class: 'elecciones' }, ...cards), button('Volver', goBack, 'fantasma peque'))));
+    };
+    const create = async (nick: string, instrument: Instrument, clef: Clef) => {
       if (busy) return; // un doble toque creaba la cuenta dos veces
       busy = true;
       try {
-        await enter(await store.createProfile(nick, color));
+        await enter(await store.createProfile(nick, color, instrument, clef));
       } catch {
         busy = false;
-        title.textContent = 'No hay conexión. Prueba otra vez.';
+        aviso('No hay conexión. Prueba otra vez.');
       }
     };
-    input.addEventListener('keydown', (e) => e.key === 'Enter' && void create());
+    input.addEventListener('keydown', (e) => e.key === 'Enter' && onward());
     show(screen(h('div', { class: 'perfiles' }, cat('saluda', 150), title, preview, input, colors,
-      h('div', { class: 'opciones' }, button('Volver', () => void perfiles(), 'fantasma peque'), button('¡Vamos!', create)))));
+      h('div', { class: 'opciones' }, button('Volver', () => void perfiles(), 'fantasma peque'), button('¡Vamos!', onward)))));
     setTimeout(() => input.focus(), 250);
   }
 }

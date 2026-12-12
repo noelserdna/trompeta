@@ -6,7 +6,7 @@ export interface GameEvent {
   id: string;
   profile: string;
   ts: number;
-  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'heard' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
+  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'heard' | 'clef' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
   data: Record<string, unknown>;
 }
 
@@ -121,6 +121,11 @@ export function apply(st: State, e: GameEvent): void {
       st.fedByDay[day] = (st.fedByDay[day] ?? 0) + 1;
       break;
     }
+    case 'clef':
+      // Cambia de clave: las notas están en otro sitio, así que leerlas y escribirlas empieza de nuevo.
+      st.introduced = [];
+      for (const key of Object.keys(st.items)) if (!key.endsWith('|pistones')) delete st.items[key];
+      break;
     case 'intro': {
       const note = String(d.note);
       if (!st.introduced.includes(note)) st.introduced.push(note);

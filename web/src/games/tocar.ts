@@ -7,6 +7,7 @@ import { createValves } from '../ui/valves';
 import { playWritten } from '../audio/player';
 import { micSupported, startListening, stopListening } from '../audio/listen';
 import { say } from '../speech';
+import { hornIcon } from '../ui/common';
 import { displayName, fromMidi, midi, parseNote } from '../music/notes';
 import { sameValves, valvesFor, valvesForMidi } from '../music/fingerings';
 import { fullName, valvesText } from './words';
@@ -48,7 +49,7 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
         if (hd.written === target) {
           heard++;
           confettiBurst();
-          status.replaceChildren(h('span', {}, `¡Te oigo! ${fullName(notes[i], known)} 🎺`));
+          status.replaceChildren(h('span', {}, `¡Te oigo! ${fullName(notes[i], known)} `, hornIcon()));
           setTimeout(advance, 900);
         } else if (hd.written >= 54 && hd.written <= 84 && sameValves(valvesForMidi(hd.written), valvesFor(parseNote(notes[i])))) {
           // Misma posición, otro «piso»: los dedos están bien, falta ajustar el aire.

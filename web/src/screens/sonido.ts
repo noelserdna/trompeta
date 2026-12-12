@@ -18,7 +18,7 @@ const report = (result: string) =>
 export function sonido(done: () => void): void {
   const before = soundMode();
   let round = 0;
-  const msg = h('p', { style: 'font-size:22px;font-weight:700;max-width:760px;min-height:60px' }, 'Pulsa cada altavoz. Oirás la voz del gato y después dos notas de trompeta. Elige uno en el que se oigan las notas.');
+  const msg = h('p', { style: 'font-size:22px;font-weight:700;max-width:760px;min-height:60px' }, 'Pulsa cada altavoz. Oirás la voz del gato y después dos notas. Elige uno en el que se oigan las notas.');
   // Aquí se usa «click» y no `tap`: Safari solo desbloquea el sonido al completar el toque.
   const click = (label: string, cls: string, fn: () => void) => {
     const b = h('button', { class: `btn ${cls}` }, label);

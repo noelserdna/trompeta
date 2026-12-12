@@ -1,7 +1,7 @@
-// Escuchar la trompeta de Laura: devuelve notas ESCRITAS (lo que ella lee), ya mantenidas un rato.
+// Escuchar el instrumento: devuelve notas guardadas (escritas como para trompeta), ya mantenidas un rato.
 import { Mic } from './mic';
 import { NoteTracker } from './pitch';
-import { TRANSPOSITION } from '../music/notes';
+import { isEuph, transposition } from '../music/instrumento';
 
 export interface Heard {
   written: number; // MIDI escrito
@@ -31,9 +31,9 @@ export async function startListening(onNote: (h: Heard) => void, onLevel?: (leve
     if (!r) last = -1;
     if (stable && stable.midi !== last) {
       last = stable.midi;
-      onNote({ written: stable.midi + TRANSPOSITION, cents: stable.cents });
+      onNote({ written: stable.midi + transposition(), cents: stable.cents });
     }
-  });
+  }, isEuph() ? 'grave' : 'normal');
 }
 
 export function stopListening(): void {

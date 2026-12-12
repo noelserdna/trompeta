@@ -1,7 +1,7 @@
 // Mi cuaderno de piezas: los ejercicios de Daniel y las partituras de la banda. Una colección
 // personal, sin rangos: lo que se gana aquí es música para tocar.
 import { h, tap } from '../ui/dom';
-import { button, screen, show, topBar } from '../ui/common';
+import { hornIcon, button, screen, show, topBar } from '../ui/common';
 import { renderScore } from '../ui/staff';
 import { store } from '../store';
 import { cachedHomework } from '../homework';
@@ -19,8 +19,8 @@ interface Entry {
   sub: string;
 }
 
-const STEP_INFO: [PieceStep, string, string][] = [['oir', '👂', 'escuchada'], ['pistones', '🎹', 'con pistones'], ['trompeta', '🎺', 'tocada']];
-const playableSteps = (s: Score) => STEP_INFO.filter(([id]) => id !== 'trompeta' || s.measures.flat().every((e) => !e.note || midi(e.note) <= MAX_PLAY_MIDI));
+const stepInfo = (): [PieceStep, string | Node, string][] => [['oir', '👂', 'escuchada'], ['pistones', '🎹', 'con pistones'], ['trompeta', hornIcon(), 'tocada']];
+const playableSteps = (s: Score) => stepInfo().filter(([id]) => id !== 'trompeta' || s.measures.flat().every((e) => !e.note || midi(e.note) <= MAX_PLAY_MIDI));
 const done = (s: Score) => store.state.pieceSteps[s.id] ?? [];
 const complete = (s: Score) => playableSteps(s).every(([id]) => done(s).includes(id));
 

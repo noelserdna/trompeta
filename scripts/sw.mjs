@@ -20,7 +20,7 @@ const list = files
     hash.update(readFileSync(p));
     return '/' + relative(dist, p).split('\\').join('/');
   })
-  .filter((u) => !skip.test(u) && !/prueba|lab/.test(u) && !/^\/gato\/[^/]+\.[a-z]+\.webp$/.test(u))
+  .filter((u) => !skip.test(u) && !/prueba|lab/.test(u) && !/^\/gato\/.+\.[a-z]+\.webp$/.test(u))
   .map((u) => (u === '/index.html' ? '/' : u))
   .sort(); // las trompetas de colores (saluda.negra.webp…) se guardan al usarlas, no de antemano
 const version = hash.digest('hex').slice(0, 12);

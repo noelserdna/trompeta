@@ -1,15 +1,18 @@
 // Notas ESCRITAS para trompeta en Si♭. Do4 escrito = MIDI 60 y suena un tono por debajo (Si♭3).
-export type Accidental = -1 | 0 | 1;
+// Con bombardino en clave de fa, lo que se ve y se nombra es la nota traducida (ver `shown`).
+import { clefNow, transposition } from './instrumento';
+
+export type Accidental = -2 | -1 | 0 | 1 | 2; // los dobles solo salen al traducir una respuesta equivocada
 
 export interface Note {
   letter: number; // 0 = Do … 6 = Si
   acc: Accidental;
   octave: number; // Do4 = Do central escrito
+  exact?: boolean; // viene de lo que ha puesto en pantalla: se enseña tal cual, sin reescribir
 }
 
 export const LETTER_NAMES = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'] as const;
 const LETTER_SEMITONES = [0, 2, 4, 5, 7, 9, 11];
-export const TRANSPOSITION = 2; // escrito − real, en semitonos
 
 export const LOWEST = 54; // Fa♯3 escrito
 export const HIGHEST = 84; // Do6 escrito
@@ -40,12 +43,47 @@ export function midi(n: Note): number {
 
 /** MIDI del sonido real (lo que oye el micrófono o suena en el altavoz). */
 export function soundingMidi(n: Note | number): number {
-  return (typeof n === 'number' ? n : midi(n)) - TRANSPOSITION;
+  return (typeof n === 'number' ? n : midi(n)) - transposition();
 }
 
-/** Posición en el pentagrama en pasos diatónicos: 0 = primera línea (Mi4), 8 = quinta línea (Fa5). */
+const NINTH = 14; // en clave de fa se escribe la nota real: una novena mayor más abajo
+
+/** Mueve una nota una novena mayor (dir = −1 baja, 1 sube) conservando cómo se escribe. */
+function ninth(n: Note, dir: -1 | 1): Note {
+  const steps = n.octave * 7 + n.letter + dir * 8;
+  const moved: Note = { letter: ((steps % 7) + 7) % 7, octave: Math.floor(steps / 7), acc: 0 };
+  return { ...moved, acc: (midi(n) + dir * NINTH - midi(moved)) as Accidental };
+}
+
+/**
+ * La nota que se ve en el papel. En clave de sol es la misma; en clave de fa, la que suena: Sol → Fa,
+ * Do → Si♭. Las rarezas que salen al bajar (Do♭, Fa♭, dobles bemoles) se escriben de forma normal.
+ */
+export function shown(n: Note): Note {
+  if (clefNow() === 'sol') return n;
+  const out = ninth(n, -1);
+  const odd = Math.abs(out.acc) > 1 || (out.acc === -1 && (out.letter === 0 || out.letter === 3)) || (out.acc === 1 && (out.letter === 2 || out.letter === 6));
+  return odd && !n.exact ? fromMidi(midi(out)) : out;
+}
+
+/** Al revés: de la nota que ha elegido en pantalla a la nota guardada. */
+export function fromShown(n: Note): Note {
+  return clefNow() === 'sol' ? n : { ...ninth(n, 1), exact: true };
+}
+
+/** Primera línea del pentagrama, contada en pasos: Mi4 en clave de sol, Sol2 en clave de fa. */
+const bottomLine = () => (clefNow() === 'sol' ? 4 * 7 + 2 : 2 * 7 + 4);
+
+/** Posición en el pentagrama en pasos diatónicos: 0 = primera línea, 8 = quinta línea. */
 export function staffStep(n: Note): number {
-  return (n.octave - 4) * 7 + n.letter - 2;
+  const s = shown(n);
+  return s.octave * 7 + s.letter - bottomLine();
+}
+
+/** La nota de una posición del pentagrama (la inversa de `staffStep`). */
+export function noteAtStep(step: number, acc: Accidental = 0): Note {
+  const d = step + bottomLine();
+  return fromShown({ letter: ((d % 7) + 7) % 7, octave: Math.floor(d / 7), acc });
 }
 
 /** Líneas adicionales que necesita una posición (en pasos pares fuera del pentagrama). */
@@ -58,12 +96,14 @@ export function ledgerSteps(step: number): number[] {
 
 /** Nombre para mostrar: "Do", "Fa♯", "Si♭". */
 export function displayName(n: Note): string {
-  return LETTER_NAMES[n.letter] + (n.acc === 1 ? '♯' : n.acc === -1 ? '♭' : '');
+  const s = shown(n);
+  return LETTER_NAMES[s.letter] + (s.acc === 1 ? '♯' : s.acc === -1 ? '♭' : '');
 }
 
 /** Nombre para decir en voz alta: "Fa sostenido", "Si bemol". */
 export function spokenName(n: Note): string {
-  return LETTER_NAMES[n.letter] + (n.acc === 1 ? ' sostenido' : n.acc === -1 ? ' bemol' : '');
+  const s = shown(n);
+  return LETTER_NAMES[s.letter] + (s.acc === 1 ? ' sostenido' : s.acc === -1 ? ' bemol' : '');
 }
 
 /** Registro en palabras, para distinguir Do grave de Do agudo sin números de octava. */

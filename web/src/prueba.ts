@@ -7,7 +7,8 @@ import { createValves } from './ui/valves';
 import { audio, playWritten, unlockAudio, loadSamples, click } from './audio/player';
 import { Mic } from './audio/mic';
 import { NoteTracker } from './audio/pitch';
-import { displayName, fromMidi, TRANSPOSITION } from './music/notes';
+import { displayName, fromMidi } from './music/notes';
+import { transposition } from './music/instrumento';
 import { valvesForMidi, valvesLabel } from './music/fingerings';
 
 captureCodeFromUrl();
@@ -99,7 +100,7 @@ async function startMic() {
       if (r) pitched++;
       const stable = tracker.push(r, t);
       if (stable) {
-        const written = stable.midi + TRANSPOSITION;
+        const written = stable.midi + transposition();
         const inRange = written >= 54 && written <= 84;
         const name = displayName(fromMidi(written)) + (written < 60 ? ' grave' : written >= 72 ? ' agudo' : '');
         big.textContent = name;

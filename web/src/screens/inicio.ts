@@ -1,6 +1,6 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
+import { hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
 import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
@@ -53,7 +53,7 @@ export async function inicio(): Promise<void> {
   const due = dueItems(st).length;
   void loadPieces();
 
-  const greeting = st.sessions === 0 ? `¡Hola, ${p.nick}! Soy tu gato trompetista. ¿Empezamos?` : today >= 2 ? `¡Cuánto has practicado hoy, ${p.nick}!` : `¡Hola, ${p.nick}! ¿Seguimos?`;
+  const greeting = st.sessions === 0 ? `¡Hola, ${p.nick}! Soy tu gato músico. ¿Empezamos?` : today >= 2 ? `¡Cuánto has practicado hoy, ${p.nick}!` : `¡Hola, ${p.nick}! ¿Seguimos?`;
   const bubble = h('div', { class: 'bocadillo' }, greeting, h('small', {}, `Vas por «${cur.title}».`));
   const hwSlot = h('div');
   const go = (fn: () => void) => () => {
@@ -83,7 +83,7 @@ export async function inicio(): Promise<void> {
     );
   });
 
-  const shortcut = (icon: string, label: string, fn: () => void) => {
+  const shortcut = (icon: string | Node, label: string, fn: () => void) => {
     const b = h('button', { class: 'atajo' }, h('span', {}, icon), label);
     tap(b, go(fn));
     return b;
@@ -126,7 +126,7 @@ export async function inicio(): Promise<void> {
           shortcut('💚', 'Mi gato', () => gato()),
           shortcut('📒', 'Mi cuaderno', () => void cuaderno()),
           shortcut('🥁', 'Ritmo', () => ritmo()),
-          shortcut('🎺', 'Toco libre', () => void import('./libre').then((m) => m.libre())),
+          shortcut(hornIcon(), 'Toco libre', () => void import('./libre').then((m) => m.libre())),
         ),
         ...worlds,
       ),

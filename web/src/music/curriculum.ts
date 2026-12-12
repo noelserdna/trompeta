@@ -1,4 +1,5 @@
 // El camino de Laura: mundos y niveles, en el orden en que una niña de 8 años puede sacar las notas.
+import { clefNow } from './instrumento';
 import { midi, parseNote } from './notes';
 
 export type Skill = 'leer' | 'pistones' | 'colocar';
@@ -89,6 +90,42 @@ export const WORLDS: World[] = [
 ];
 
 export const LEVELS: Level[] = WORLDS.flatMap((w) => w.levels);
+/**
+ * El mismo camino leído en clave de fa: cambian los nombres y lo que cuenta el gato. Donde la
+ * trompeta enseña dos nombres que en clave de fa serían la misma nota, se deja solo uno.
+ */
+const IN_BASS: Record<string, { title: string; intro?: string; notes?: string[] }> = {
+  '1-1': { title: 'Fa y Mi bemol', intro: 'Los dos puntitos de la clave de fa abrazan la cuarta línea. Ahí vive Fa.' },
+  '1-2': { title: 'Re' },
+  '1-3': { title: 'Do y Si bemol', intro: 'Seguimos bajando. Si bemol se toca al aire, igual que Fa.' },
+  '2-1': { title: 'Mi', intro: 'Mi está un escalón pequeño por encima de Mi bemol. Se toca con el segundo pistón.' },
+  '2-2': { title: 'Christus Vincit · parte A', intro: 'El bemol del principio manda en toda la línea: todos los Si son Si bemol.' },
+  '3-1': { title: 'La grave' },
+  '3-2': { title: 'La bemol grave', intro: 'El bemol baja la nota un escalón pequeño.' },
+  '3-3': { title: 'Sol grave' },
+  '4-1': { title: 'Sol' },
+  '4-2': { title: 'La bemol y La' },
+  '4-3': { title: 'Si bemol agudo', intro: 'Si bemol agudo se toca al aire, como Si bemol grave y como Fa. Los pistones eligen el tubo; tu aire elige el piso.' },
+  '5-1': { title: 'Si', notes: ['Do#4'], intro: 'Si sin bemol está un escalón pequeño por encima de Si bemol. Lleva los tres pistones.' },
+  '5-2': { title: 'Do sostenido y Re bemol', intro: 'Dos nombres para el mismo sonido, y los mismos pistones.' },
+  '5-3': { title: 'Fa sostenido y Sol bemol' },
+  '5-4': { title: 'Sol sostenido', notes: ['La#4'], intro: 'Sol sostenido suena igual que La bemol.' },
+  '5-5': { title: 'Re sostenido', notes: ['Mi#4'], intro: 'Re sostenido suena igual que Mi bemol.' },
+  '6-1': { title: 'Sol bemol y Fa sostenido graves' },
+  '6-2': { title: 'Fa grave' },
+  '6-3': { title: 'Mi grave', notes: ['Fa#3'] },
+  '7-1': { title: 'Si, Do y Do sostenido agudos' },
+  '7-2': { title: 'Re, Mi bemol y Mi agudos' },
+  '7-3': { title: 'Fa, Fa sostenido y Sol agudos' },
+  '7-4': { title: 'Sol sostenido, La y Si bemol sobreagudo' },
+};
+const ORIGINAL = LEVELS.map((l) => ({ ...l }));
+
+/** Pone el mapa en la clave de la cuenta. Hay que llamarla al cambiar de instrumento. */
+export function tuneLevels(): void {
+  LEVELS.forEach((l, i) => Object.assign(l, { intro: undefined }, ORIGINAL[i], clefNow() === 'fa' && IN_BASS[l.id] ? { intro: undefined, ...IN_BASS[l.id] } : {}));
+}
+
 export const levelById = (id: string) => LEVELS.find((l) => l.id === id);
 
 /** Todas las notas que se han presentado hasta un nivel (incluido). */
@@ -101,7 +138,7 @@ export function notesUpTo(levelId: string): string[] {
   return out;
 }
 
-/** Tocar con la trompeta solo se propone hasta Do agudo: más arriba empuja a apretar la boquilla. */
+/** Tocar solo se propone hasta Do agudo: más arriba empuja a apretar la boquilla. */
 export const MAX_PLAY_MIDI = 72;
 export const playable = (noteId: string) => midi(parseNote(noteId)) <= MAX_PLAY_MIDI;
 

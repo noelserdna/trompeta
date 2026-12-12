@@ -2,12 +2,22 @@
 // copia para poder tocar sin conexión y una cola con lo que aún no ha subido. Cada respuesta es un
 // evento con identificador propio; el servidor los acepta repetidos sin problema.
 import { api } from './api';
+import { setInstrument, type Clef, type Instrument } from './music/instrumento';
+import { tuneLevels } from './music/curriculum';
 import { apply, derive, emptyState, type GameEvent, type State } from './state';
 
 export interface Profile {
   id: string;
   nick: string;
   avatar: string;
+  instrument?: Instrument; // sin valor = trompeta (cuentas guardadas antes de que hubiera elección)
+  clef?: Clef;
+}
+
+/** Pone la app entera en el instrumento y la clave de la cuenta. */
+function tune(p: Profile | null): void {
+  setInstrument(p?.instrument, p?.clef);
+  tuneLevels();
 }
 
 const K = {
@@ -83,11 +93,23 @@ class Store {
   }
 
   /** Crea la cuenta en la nube; si no se puede, falla y no queda nada a medias en el dispositivo. */
-  async createProfile(nick: string, avatar: string): Promise<Profile> {
-    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar };
+  async createProfile(nick: string, avatar: string, instrument: Instrument = 'trompeta', clef: Clef = 'sol'): Promise<Profile> {
+    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar, instrument, clef };
     await api('/profiles', { method: 'POST', body: JSON.stringify(p) });
     write(K.profiles, [...this.cachedProfiles(), p]);
     return p;
+  }
+
+  /** Cambia la clave en que lee. Leer y escribir notas empieza de nuevo; pistones y monedas siguen. */
+  async changeClef(clef: Clef): Promise<void> {
+    const p = this.profile;
+    if (!p) return;
+    const next = { ...p, clef };
+    await api('/profiles', { method: 'POST', body: JSON.stringify(next) });
+    write(K.profiles, this.cachedProfiles().map((x) => (x.id === p.id ? next : x)));
+    this.profile = next;
+    tune(next);
+    this.emit('clef', { clef });
   }
 
   async deleteProfile(id: string): Promise<void> {
@@ -103,6 +125,7 @@ class Store {
   /** Entra en un perfil: sube lo pendiente y se queda con el progreso que hay en la nube. */
   async select(p: Profile): Promise<void> {
     this.profile = p;
+    tune(p);
     localStorage.setItem(K.current, p.id);
     this.events = read<GameEvent[]>(K.events(p.id), []);
     this.state = derive(this.events);
@@ -125,6 +148,7 @@ class Store {
 
   leave(): void {
     this.profile = null;
+    tune(null);
     this.state = emptyState(); // el gato del siguiente jugador no lleva la ropa del anterior
     localStorage.removeItem(K.current);
   }

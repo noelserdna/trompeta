@@ -1,8 +1,9 @@
 // Pentagrama en SVG. Dos usos: una nota suelta y grande (preguntas) y una partitura con cursor.
 import { GLYPHS } from './glyphs';
 import { svg } from './dom';
-import { ledgerSteps, staffStep, type Note } from '../music/notes';
-import { keyForMeasure, shownAccidentals, type Ev, type Score } from '../music/score';
+import { clefNow } from '../music/instrumento';
+import { ledgerSteps, shown, staffStep, type Accidental, type Note } from '../music/notes';
+import { keyForMeasure, shownAccidentals, shownKey, type Ev, type Score } from '../music/score';
 
 const INK = '#1b1b2f';
 const ACC_GLYPH: Record<string, string> = { '1': 'sharp', '-1': 'flat', '0': 'natural' };
@@ -15,11 +16,21 @@ function staffLines(x1: number, x2: number, yBottom: number, s: number, width = 
   return [0, 1, 2, 3, 4].map((i) => svg('line', { x1, x2, y1: yBottom - i * s, y2: yBottom - i * s, stroke: INK, 'stroke-width': width }));
 }
 
-const SHARP_KEY_STEPS = [8, 5, 9, 6, 3, 7, 4]; // posiciones de Fa♯ Do♯ Sol♯ Re♯… en clave de sol
+// Posiciones de la armadura en clave de sol; en clave de fa va todo una línea más abajo.
+const SHARP_KEY_STEPS = [8, 5, 9, 6, 3, 7, 4]; // Fa♯ Do♯ Sol♯ Re♯…
+const FLAT_KEY_STEPS = [4, 7, 3, 6, 2, 5, 1]; // Si♭ Mi♭ La♭ Re♭…
+/** Línea a la que da nombre la clave: la segunda (Sol) o la cuarta (Fa). */
+const clefStep = () => (clefNow() === 'fa' ? 6 : 2);
+const drawClef = (x: number, yBottom: number, s: number) => glyph(clefNow() === 'fa' ? 'clefF' : 'clef', x, yBottom - (clefStep() * s) / 2, s);
 
+/** Dibuja la armadura de una tonalidad guardada (en sostenidos de trompeta) tal como se lee. */
 function drawKey(g: SVGElement, x: number, yBottom: number, s: number, sharps: number): number {
-  for (let i = 0; i < sharps; i++) g.append(glyph('sharp', x + i * s * 1.05, yBottom - (SHARP_KEY_STEPS[i] * s) / 2, s));
-  return sharps ? sharps * s * 1.05 + s * 0.5 : 0;
+  const key = shownKey(sharps);
+  const steps = key > 0 ? SHARP_KEY_STEPS : FLAT_KEY_STEPS;
+  const down = clefNow() === 'fa' ? 2 : 0;
+  const n = Math.abs(key);
+  for (let i = 0; i < n; i++) g.append(glyph(key > 0 ? 'sharp' : 'flat', x + i * s * 1.05, yBottom - ((steps[i] - down) * s) / 2, s));
+  return n ? n * s * 1.05 + s * 0.5 : 0;
 }
 
 // ───────────────────────── Nota suelta ─────────────────────────
@@ -62,12 +73,12 @@ export function renderNotes(opts: SingleOptions): SingleStaff {
   const xOf = (i: number) => (notes.length > 1 ? clefW + s * 1.8 + i * gap : clefW + (width - clefW) / 2 - s * 0.6);
 
   el.append(...staffLines(6, width - 6, yBottom, s, 1.6));
-  el.append(glyph('clef', 14, yOf(2), s));
+  el.append(drawClef(14, yBottom, s));
   el.append(svg('line', { x1: width - 6, x2: width - 6, y1: yOf(0), y2: yOf(8), stroke: INK, 'stroke-width': 1.6 }));
 
   if (opts.labels) {
     // Líneas a un lado y espacios al otro, para que los nombres no se pisen.
-    const names = ['Mi', 'Fa', 'Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa'];
+    const names = clefNow() === 'fa' ? ['Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa', 'Sol', 'La'] : ['Mi', 'Fa', 'Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa'];
     names.forEach((n, i) => {
       const line = i % 2 === 0;
       const t = svg('text', { x: width - (line ? 12 : 46), y: yOf(i) + 5.5, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 800, fill: line ? '#c26a00' : '#1f8a80' });
@@ -76,7 +87,7 @@ export function renderNotes(opts: SingleOptions): SingleStaff {
     });
   }
   if (opts.guides) {
-    el.append(svg('circle', { cx: 14 + s * 1.05, cy: yOf(2), r: s * 0.36, fill: 'none', stroke: '#2ec4b6', 'stroke-width': 3, opacity: 0.9 }));
+    el.append(svg('circle', { cx: 14 + s * (clefNow() === 'fa' ? 0.4 : 1.05), cy: yOf(clefStep()), r: s * 0.36, fill: 'none', stroke: '#2ec4b6', 'stroke-width': 3, opacity: 0.9 }));
   }
 
   notes.forEach((n, i) => {
@@ -87,7 +98,8 @@ export function renderNotes(opts: SingleOptions): SingleStaff {
     const g = svg('g', { 'data-i': i, class: 'nota' });
     for (const ls of ledgerSteps(step)) g.append(svg('line', { x1: x - s * 0.45, x2: x + s * 1.62, y1: yOf(ls), y2: yOf(ls), stroke: INK, 'stroke-width': 1.8 }));
     if (opts.highlight === i) g.append(svg('ellipse', { cx: x + s * 0.6, cy: y, rx: s * 1.5, ry: s * 1.25, fill: '#ffd166', opacity: 0.55 }));
-    if (n.acc !== 0 && opts.showAccidentals !== false) g.append(glyph(ACC_GLYPH[String(n.acc)], x - s * 1.25, y, s, color));
+    const acc = shown(n).acc;
+    if (acc !== 0 && opts.showAccidentals !== false) g.append(glyph(ACC_GLYPH[String(acc)], x - s * 1.25, y, s, color));
     g.append(glyph('whole', x - s * 0.25, y, s, color));
     el.append(g);
   });
@@ -122,7 +134,7 @@ interface Laid {
   y: number;
   step: number;
   up: boolean;
-  acc: -1 | 0 | 1 | null;
+  acc: Accidental | null;
   g: SVGGElement;
 }
 
@@ -169,7 +181,7 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
     el.append(sys);
     const lines = staffLines(marginX, W - marginX, yBottom, s);
     sys.append(...lines);
-    sys.append(glyph('clef', marginX + s * 0.5, yOf(2), s));
+    sys.append(drawClef(marginX + s * 0.5, yBottom, s));
     let x = marginX + s * 3.7;
     const key = keyForMeasure(score, measures[0]);
     x += drawKey(sys, x, yBottom, s, key);

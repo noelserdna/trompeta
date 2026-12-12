@@ -5,7 +5,7 @@ import opentype from 'opentype.js';
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const GLYPHS = {
-  clef: 0xe050, whole: 0xe0a2, half: 0xe0a3, black: 0xe0a4,
+  clef: 0xe050, clefF: 0xe062, whole: 0xe0a2, half: 0xe0a3, black: 0xe0a4,
   flag8Up: 0xe240, flag8Down: 0xe241, flag16Up: 0xe242, flag16Down: 0xe243,
   flat: 0xe260, natural: 0xe261, sharp: 0xe262,
   restWhole: 0xe4e3, restHalf: 0xe4e4, restQuarter: 0xe4e5, rest8: 0xe4e6, rest16: 0xe4e7,

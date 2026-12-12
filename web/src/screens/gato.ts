@@ -2,8 +2,9 @@
 // ponerle disfraces, cambiarle la trompeta, jugar con él (juego.ts) y acariciarlo dormido.
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { h, tap } from '../ui/dom';
-import { button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { hornIcon, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
+import { byHorn } from '../music/instrumento';
 import { store } from '../store';
 import { afterSpeech, say } from '../speech';
 import { loadCat, meow, purr } from '../audio/player';
@@ -21,14 +22,14 @@ export const FOODS: Food[] = [
   { id: 'helado', icon: '🍦', name: 'Helado', price: 6, yum: '¡Brrr! ¡Qué frío y qué rico!' },
   { id: 'tarta', icon: '🍰', name: 'Tarta', price: 8, yum: '¡Una fiesta en mi barriga!' },
 ];
-interface Thing { id: string; name: string; price: number }
+interface Thing { id: string; name: string; price: number; him?: string }
 export const SUITS: Thing[] = [{ id: 'esmoquin', name: 'Esmoquin', price: 60 }, { id: 'abejita', name: 'Abejita', price: 60 }];
 export const HORNS: Thing[] = [
-  { id: 'negra', name: 'Negra', price: 40 },
+  { id: 'negra', name: 'Negra', him: 'Negro', price: 40 },
   { id: 'plata', name: 'Plata', price: 40 },
   { id: 'azul', name: 'Azul', price: 40 },
   { id: 'rosa', name: 'Rosa', price: 40 },
-  { id: 'roja', name: 'Roja', price: 40 },
+  { id: 'roja', name: 'Roja', him: 'Rojo', price: 40 },
   { id: 'arcoiris', name: 'Arcoíris', price: 100 },
 ];
 const FULL = 6; // comidas al día: después, tripa llena hasta mañana
@@ -108,8 +109,8 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     });
   }
 
-  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', '🎺 Trompetas']] as [Tab, string][]).map(([id, label]) => {
-    const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, label);
+  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]]] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
+    const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, ...[label].flat());
     tap(b, () => gato(id));
     return b;
   }));
@@ -223,10 +224,10 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     const owned = !t || st.owned.includes(key);
     const img = h('img', { src: slot === 'suit' ? catSrc('saluda', id, st.horn) : catSrc('toca', '', id), alt: '', draggable: 'false' });
     const b = h('button', { class: `cosa${worn ? ' puesta' : ''}${!owned && coins(st) < t!.price ? ' cara' : ''}` }, img,
-      t?.name ?? (slot === 'suit' ? 'Sin disfraz' : 'Dorada'),
-      worn || owned ? h('small', {}, worn ? (slot === 'suit' ? '✓ Puesto' : '✓ Puesta') : 'Poner') : h('small', {}, coin(), String(t!.price)));
+      (slot === 'horn' && t ? byHorn(t.name, t.him ?? t.name) : t?.name) ?? (slot === 'suit' ? 'Sin disfraz' : byHorn('Dorada', 'Dorado')),
+      worn || owned ? h('small', {}, worn ? (slot === 'suit' ? '✓ Puesto' : byHorn('✓ Puesta', '✓ Puesto')) : 'Poner') : h('small', {}, coin(), String(t!.price)));
     tap(b, () => {
-      if (worn) return tell(slot === 'suit' ? 'Ya voy así.' : 'Ya la llevo.', '¿Probamos otra cosa?');
+      if (worn) return tell(slot === 'suit' ? 'Ya voy así.' : byHorn('Ya la llevo.', 'Ya lo llevo.'), '¿Probamos otra cosa?');
       if (owned) {
         store.emit('wear', { slot, id });
         return gato(tab);

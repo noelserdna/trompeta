@@ -10,7 +10,8 @@ import { cachedHomework, loadHomework, saveHomework, type Homework } from '../ho
 import { loadPieces } from '../pieces';
 import { renderScore } from '../ui/staff';
 import { fullName, nameOf, teacherLabel, valvesTag } from '../games/words';
-import { midi, parseNote } from '../music/notes';
+import { displayName, midi, noteId, parseNote } from '../music/notes';
+import { clefNow, isEuph, teacher, theHorn } from '../music/instrumento';
 import { a4, setA4 } from '../audio/listen';
 import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
@@ -122,17 +123,17 @@ async function panel(): Promise<void> {
   }).filter(Boolean).slice(0, 3);
   const week = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Esta semana'),
-    h('p', {}, sum.sessions ? `${sum.sessions} ${sum.sessions === 1 ? 'sesión' : 'sesiones'} en ${sum.activeDays} ${sum.activeDays === 1 ? 'día' : 'días'}, unos ${sum.minutes} minutos. Ha tocado con la trompeta al terminar ${st.played} ${st.played === 1 ? 'vez' : 'veces'} en total.` : 'Todavía no ha jugado esta semana.'),
+    h('p', {}, sum.sessions ? `${sum.sessions} ${sum.sessions === 1 ? 'sesión' : 'sesiones'} en ${sum.activeDays} ${sum.activeDays === 1 ? 'día' : 'días'}, unos ${sum.minutes} minutos. Ha tocado con ${theHorn()} al terminar ${st.played} ${st.played === 1 ? 'vez' : 'veces'} en total.` : 'Todavía no ha jugado esta semana.'),
     h('p', {}, h('b', {}, 'Para celebrar: '), sum.celebrate.length ? `ya se sabe ${sum.celebrate.map(nameOf).join(', ')}. Díselo con detalle: «te he visto sacar ${nameOf(sum.celebrate[0])} a la primera».` : 'el simple hecho de ponerse. Elogia el esfuerzo, no el resultado.'),
-    h('p', {}, h('b', {}, 'Para practicar juntos (2 minutos, con la trompeta): '), twoToPractise.length ? `${twoToPractise.map((n) => `${fullName(n, known)} (pistones ${valvesTag(n)})`).join(' y ')}. Que la diga, ponga los dedos sin soplar y luego la toque.` : `va por «${currentLevel(st).title}». Pídele que te enseñe las notas que ya conoce.`),
+    h('p', {}, h('b', {}, `Para practicar juntos (2 minutos, con ${theHorn()}): `), twoToPractise.length ? `${twoToPractise.map((n) => `${fullName(n, known)} (pistones ${valvesTag(n)})`).join(' y ')}. Que la diga, ponga los dedos sin soplar y luego la toque.` : `va por «${currentLevel(st).title}». Pídele que te enseñe las notas que ya conoce.`),
     confusion.length ? h('p', {}, h('b', {}, 'Dónde se lía: '), confusion.join('; ') + '.') : null,
-    h('p', { style: 'opacity:.75' }, 'La app no corrige embocadura, respiración ni sonido: eso es cosa de Daniel. Diez minutos de trompeta valen más que veinte de pantalla.'),
+    h('p', { style: 'opacity:.75' }, `La app no corrige embocadura, respiración ni sonido: eso es cosa de ${teacher()}. Diez minutos con ${theHorn()} valen más que veinte de pantalla.`),
   );
 
   // ── Deberes ──
   const hw: Homework = (await loadHomework(p.id)) ?? cachedHomework(p.id) ?? { text: '', notes: [] };
   const selected = new Set(hw.notes);
-  const text = h('input', { class: 'campo', style: 'width:100%;text-align:left;font-size:20px', placeholder: 'Lo que ha mandado Daniel (p. ej. «Escala cromática en blancas»)', value: hw.text ?? '' });
+  const text = h('input', { class: 'campo', style: 'width:100%;text-align:left;font-size:20px', placeholder: `Lo que ha mandado ${teacher()} (p. ej. «Escala cromática en blancas»)`, value: hw.text ?? '' });
   const chips = (ids: string[]) => h('div', { class: 'chips' }, ...ids.map((id) => {
     const b = h('button', { class: `nota-chip${selected.has(id) ? ' sel' : ''}` }, fullName(id, [...CHROMATIC_UP, ...LOW]));
     tap(b, () => {
@@ -142,6 +143,8 @@ async function panel(): Promise<void> {
     });
     return b;
   }));
+  // En clave de fa, alguna nota «con bemol» se escribe igual que una de las de subir: no se repite.
+  const down = CHROMATIC_DOWN.filter((id) => !CHROMATIC_UP.some((u) => displayName(parseNote(u)) === displayName(parseNote(id))));
   const pieces = await loadPieces();
   const pieceSel = h('select', { class: 'campo', style: 'width:100%;font-size:20px;text-align:left' }, h('option', { value: '' }, 'Sin partitura'));
   for (const pc of pieces) {
@@ -167,12 +170,12 @@ async function panel(): Promise<void> {
   };
   const homework = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Deberes de esta semana'),
-    h('p', {}, 'Aparecen arriba del todo en la pantalla de la niña y no dependen del mapa. Si eliges notas que aún no conoce, el gato se las presenta de tres en tres.'),
+    h('p', {}, 'Aparecen arriba del todo en su pantalla y no dependen del mapa. Si eliges notas que aún no conoce, el gato se las presenta de tres en tres.'),
     text,
     h('p', { style: 'margin-top:12px' }, h('b', {}, 'Notas (subiendo, con sostenidos)')), chips(CHROMATIC_UP),
-    h('p', {}, h('b', {}, 'Bajando, con bemoles')), chips(CHROMATIC_DOWN),
+    h('p', {}, h('b', {}, 'Bajando, con bemoles')), chips(down),
     h('p', {}, h('b', {}, 'Graves')), chips(LOW),
-    h('div', { class: 'chips' }, preset('+ Cromática subiendo', CHROMATIC_UP), preset('+ Cromática bajando', CHROMATIC_DOWN)),
+    h('div', { class: 'chips' }, preset('+ Cromática subiendo', CHROMATIC_UP), preset('+ Cromática bajando', down)),
     h('p', {}, h('b', {}, 'Partitura para seguir y tocar')), pieceSel,
     h('p', { style: 'margin-top:10px' }, 'Velocidad (negras por minuto): ', tempo),
     h('div', { class: 'chips', style: 'margin-top:14px;align-items:center' },
@@ -208,17 +211,17 @@ async function panel(): Promise<void> {
   // ── Hoja escrita y concierto ──
   const sheet = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Hoja para escribir y concierto'),
-    h('p', {}, 'Lo que pide Daniel es escribir la escala a lápiz, de memoria, con los pistones debajo. Imprime la hoja, que la rellene, y corrígela con la solución.'),
+    h('p', {}, `Lo que pide ${teacher()} es escribir la escala a lápiz, de memoria, con los pistones debajo. Imprime la hoja para rellenarla y corrígela con la solución.`),
     h('div', { class: 'chips' }, button('Abrir hoja para imprimir', () => void hoja(), 'peque')),
     st.sheets.length ? h('p', {}, 'Hojas corregidas: ' + st.sheets.slice(-4).map((s) => `${new Date(s.ts).toLocaleDateString('es-ES')}: ${s.ok}/${s.total}`).join(' · ')) : null,
-    h('p', { style: 'margin-top:12px' }, 'Cada tres o cuatro semanas, un «concierto»: ocho notas que tú le señalas en la partitura y ella toca. Apunta cuántas salen.'),
+    h('p', { style: 'margin-top:12px' }, 'Cada tres o cuatro semanas, un «concierto»: ocho notas que tú señalas en la partitura y hay que tocar. Apunta cuántas salen.'),
     concert(st),
   );
 
   // ── Para Daniel ──
   const reportText = report(st, p.nick);
   const forTeacher = h('section', { class: 'tarjeta' },
-    h('h2', {}, 'Informe para Daniel'),
+    h('h2', {}, isEuph() ? 'Informe para el profesor' : 'Informe para Daniel'),
     h('pre', { style: 'white-space:pre-wrap;font:inherit;font-size:17px;background:var(--crema-2);padding:14px;border-radius:14px;margin:0 0 12px' }, reportText),
     h('div', { class: 'chips', style: 'align-items:center' }, button('Copiar', async () => {
       await navigator.clipboard.writeText(reportText).then(() => aviso('Informe copiado ✓'), () => aviso('No se ha podido copiar'));
@@ -238,6 +241,15 @@ async function panel(): Promise<void> {
         setA4(a4() === 440 ? 442 : 440);
         void panel();
       }, 'claro peque'),
+      isEuph()
+        ? button(`Partituras en clave de ${clefNow()}`, async () => {
+            const to = clefNow() === 'fa' ? 'sol' : 'fa';
+            if (!confirm(`¿Cambiar a clave de ${to}? Leer y escribir las notas empezará de nuevo. Los pistones y las monedas se conservan.`)) return;
+            const ok = await store.changeClef(to).then(() => true, () => false);
+            await panel();
+            aviso(ok ? `Ahora lee en clave de ${to} ✓` : 'Hace falta conexión para cambiar la clave');
+          }, 'claro peque')
+        : null,
       button('Prueba de sonido', () => sonido(() => void inicio()), 'claro peque'),
       button('Prueba del iPad', () => (location.href = '/prueba'), 'claro peque'),
     ),
@@ -314,13 +326,13 @@ async function hoja(): Promise<void> {
   const solution = h('div', { style: 'display:none' });
   if (scale) {
     solution.append(h('h2', { style: 'margin-top:20px' }, 'Solución'), renderScore(scale, { width: 1000 }).el,
-      h('p', {}, 'Pistones subiendo: ' + scale.measures.flat().slice(0, 13).map((e) => valvesTag(`${['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'][e.note!.letter]}${e.note!.acc === 1 ? '#' : e.note!.acc === -1 ? 'b' : ''}${e.note!.octave}`)).join(' · ')),
+      h('p', {}, 'Pistones subiendo: ' + scale.measures.flat().slice(0, 13).map((e) => valvesTag(noteId(e.note!))).join(' · ')),
       h('p', {}, 'Bajando son los mismos, al revés.'));
   }
   const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 26, placeholder: '0–26' });
   const page = h('div', { class: 'mayores', style: 'flex:1;min-height:0' },
     h('section', { class: 'tarjeta' },
-      h('h2', {}, 'Escala cromática de Do a Do'),
+      h('h2', {}, clefNow() === 'fa' ? 'Escala cromática de Si♭ a Si♭' : 'Escala cromática de Do a Do'),
       h('p', {}, 'Escribe la escala subiendo (con sostenidos) y bajando (con bemoles). Debajo de cada nota, sus pistones. Nombre: ____________   Fecha: ________'),
       blank,
       solution,

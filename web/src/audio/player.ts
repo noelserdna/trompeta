@@ -1,13 +1,20 @@
-// Sonido: muestras reales de trompeta (VSCO 2 CE, CC0) transpuestas con playbackRate, y síntesis de reserva.
+// Sonido: muestras reales (VSCO 2 CE, CC0) transpuestas con playbackRate, y síntesis de reserva.
+// La trompeta es trompeta; el bombardino, un trombón suavizado (scripts/sonidos-bombardino.sh).
+import { instrumentNow, type Instrument } from '../music/instrumento';
 import { frequency, soundingMidi } from '../music/notes';
 import { playFile, renderSample, renderTones, unlockFiles } from './fichero';
 
-const SAMPLE_MIDIS = [53, 57, 60, 63, 67, 70, 74, 77, 81, 84]; // MIDI REAL de cada muestra
+/** Muestras de cada instrumento: letra del fichero, MIDI REAL de cada una y cuánto se puede estirar. */
+const BANKS = {
+  trompeta: { file: 't', midis: [53, 57, 60, 63, 67, 70, 74, 77, 81, 84], reach: 3 },
+  bombardino: { file: 'b', midis: [41, 45, 48, 51, 55, 58, 62, 65], reach: 5 },
+};
+const bank = () => BANKS[instrumentNow()];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-const buffers = new Map<number, AudioBuffer>();
-let loading: Promise<void> | null = null;
+const buffers = new Map<string, AudioBuffer>(); // «t60», «b41»…
+const loading: Partial<Record<Instrument, Promise<void>>> = {};
 
 export function audio(): AudioContext {
   if (!ctx) {
@@ -95,18 +102,18 @@ export async function unlockAudio(): Promise<void> {
 }
 
 export function loadSamples(): Promise<void> {
-  loading ??= Promise.all(
-    SAMPLE_MIDIS.map(async (m) => {
+  const { file, midis } = bank();
+  return (loading[instrumentNow()] ??= Promise.all(
+    midis.map(async (m) => {
       try {
-        const res = await fetch(`/audio/t${m}.m4a`);
+        const res = await fetch(`/audio/${file}${m}.m4a`);
         const data = await res.arrayBuffer();
-        buffers.set(m, await audio().decodeAudioData(data));
+        buffers.set(`${file}${m}`, await audio().decodeAudioData(data));
       } catch {
         /* se usará la síntesis para esta zona */
       }
     }),
-  ).then(() => undefined);
-  return loading;
+  ).then(() => undefined));
 }
 
 export interface Playing {
@@ -122,12 +129,13 @@ export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1
   trace(`nota ${midiReal} muestras=${buffers.size}`);
   // Tras hablar el gato o volver de otra app, iPadOS puede dejar el contexto interrumpido.
   if (c.state !== 'running') void c.resume().catch(() => undefined);
-  const nearest = SAMPLE_MIDIS.filter((m) => buffers.has(m)).sort((a, b) => Math.abs(a - midiReal) - Math.abs(b - midiReal))[0];
+  const { file, midis, reach } = bank();
+  const nearest = midis.filter((m) => buffers.has(file + m)).sort((a, b) => Math.abs(a - midiReal) - Math.abs(b - midiReal))[0];
   if (mode === 'fichero') {
-    const sampled = nearest !== undefined && Math.abs(nearest - midiReal) <= 3;
+    const sampled = nearest !== undefined && Math.abs(nearest - midiReal) <= reach;
     return playFile(
-      `${sampled ? 'm' : 's'}${midiReal}:${seconds.toFixed(2)}:${gain}`,
-      () => (sampled ? renderSample(buffers.get(nearest)!, Math.pow(2, (midiReal - nearest) / 12), seconds, gain * 0.9) : renderTones([{ hz: frequency(midiReal), at: 0, dur: seconds, gain: 0.5 * gain }])),
+      `${sampled ? file : 's'}${midiReal}:${seconds.toFixed(2)}:${gain}`,
+      () => (sampled ? renderSample(buffers.get(file + nearest)!, Math.pow(2, (midiReal - nearest) / 12), seconds, gain * 0.9) : renderTones([{ hz: frequency(midiReal), at: 0, dur: seconds, gain: 0.5 * gain }])),
       delayUntil(when),
       (e) => trace(`fichero error ${e}`),
     );
@@ -136,9 +144,9 @@ export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1
   const env = c.createGain();
   env.connect(master!);
   let node: AudioScheduledSourceNode;
-  if (nearest !== undefined && Math.abs(nearest - midiReal) <= 3) {
+  if (nearest !== undefined && Math.abs(nearest - midiReal) <= reach) {
     const src = c.createBufferSource();
-    src.buffer = buffers.get(nearest)!;
+    src.buffer = buffers.get(file + nearest)!;
     src.playbackRate.value = Math.pow(2, (midiReal - nearest) / 12);
     src.connect(env);
     node = src;
@@ -180,7 +188,7 @@ export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1
   };
 }
 
-/** Toca una nota por su MIDI ESCRITO (suena un tono por debajo, como la trompeta en Si♭). */
+/** Toca una nota por su MIDI ESCRITO (suena un tono por debajo en la trompeta y una novena en el bombardino). */
 export function playWritten(midiWritten: number, seconds = 1.1, when = 0): Playing {
   return playSounding(soundingMidi(midiWritten), seconds, when);
 }

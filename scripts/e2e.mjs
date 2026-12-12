@@ -1,9 +1,9 @@
 // Recorrido completo de la app en Chrome a tamaño de iPad, con capturas.
-// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas
+// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas [trompeta|bombardino] [sol|fa]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
-const [base, code, out] = process.argv.slice(2);
+const [base, code, out, instrument = 'trompeta', clef = 'sol'] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['microphone'] });
@@ -36,6 +36,14 @@ await press('.perfil:has-text("Nuevo")');
 await page.fill('input.campo', 'Prueba');
 await snap('nuevo-perfil');
 await press('.btn:has-text("¡Vamos!")');
+await pause(300);
+await snap('instrumento');
+await press(`[data-inst="${instrument}"]`);
+if (instrument === 'bombardino') {
+  await pause(300);
+  await snap('clave');
+  await press(`[data-clave="${clef}"]`);
+}
 await page.waitForSelector('.inicio');
 await pause(500);
 await snap('inicio');
@@ -47,8 +55,10 @@ const parse = (id) => { const m = /^(Do|Re|Mi|Fa|Sol|La|Si)(#|b)?(\d)$/.exec(id)
 const VALVES = { Sol4: [], Fa4: [1], Mi4: [1, 2], Re4: [1, 3], Do4: [], 'Fa#4': [2] };
 let failedOnce = { leer: false, pistones: false, colocar: false };
 const seen = new Set();
+// En clave de fa hay que nombrar lo que se lee: una novena mayor más abajo.
+const BASS = { Sol4: 'Fa3', Fa4: 'Mib3', Mi4: 'Re3', Re4: 'Do3', Do4: 'Sib2', 'Fa#4': 'Mi3' };
 async function answerName(id, wrong = false) {
-  const n = parse(id);
+  const n = parse(clef === 'fa' ? BASS[id] : id);
   const label = wrong ? NAMES[(n.letter + 1) % 7] : n.name;
   if (!wrong && n.acc) await press(`.tecla.alt[data-acc="${n.acc}"]`);
   await press(`.tecla:not(.alt):text-matches("^${label}[♯♭]?$")`);
@@ -119,7 +129,7 @@ for (let s = 2; s <= 3; s++) {
   await press('.lado .btn');
   console.log(`sesión ${s} terminada:`, await playSession());
   await pause(500);
-  if (await page.locator('.btn:has-text("Hoy no tengo la trompeta")').count()) await press('.btn:has-text("Hoy no tengo la trompeta")');
+  if (await page.locator('.btn:has-text("Hoy no tengo")').count()) await press('.btn:has-text("Hoy no tengo")');
   else await press('.centro-col .btn');
   await pause(500);
   await snap(`despedida-${s}`);
@@ -204,7 +214,7 @@ await page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-mayores
   if (after <= before) problems.push('la zona de mayores no se desplaza con el dedo');
   await page.locator('.mayores').evaluate((el) => el.scrollTo(0, 0));
 }
-await press('.nota-chip:has-text("Do grave")');
+await press('.nota-chip');
 await press('.btn:has-text("+ Cromática subiendo")');
 await pause(900);
 await page.fill('.mayores input.campo >> nth=0', 'Escala cromática en blancas');

@@ -1,6 +1,6 @@
 // Una sesión de juego: 10–12 preguntas cortas, error que enseña, y al final «ahora tócalo».
 import { h, tap, wait } from '../ui/dom';
-import { button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst, coin } from '../ui/common';
+import { hornIcon, button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst, coin } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { nameKeyboard } from '../games/keyboard';
@@ -10,7 +10,8 @@ import { buildSession, easyQuestion, type Question, type Target } from '../engin
 import { store, uid } from '../store';
 import { dayOf, levelDone, rewardNow } from '../state';
 import { playable, type Skill } from '../music/curriculum';
-import { displayName, fromMidi, LETTER_NAMES, midi, note as mkNote, parseNote, noteId, staffStep, type Accidental, type Note } from '../music/notes';
+import { displayName, fromMidi, fromShown, LETTER_NAMES, midi, note as mkNote, noteAtStep, parseNote, noteId, shown, staffStep, type Accidental, type Note } from '../music/notes';
+import { byHorn, instrumentNow, theHorn } from '../music/instrumento';
 import { sameValveNotes, sameValves, soundingWith, valvesFor, valvesLabel, type Valves } from '../music/fingerings';
 import { chime, playWritten } from '../audio/player';
 import { stopListening } from '../audio/listen';
@@ -23,6 +24,9 @@ export interface SessionOptions extends Target {
 
 // Solo para las pruebas automáticas: deja a la vista qué pregunta hay en pantalla.
 const debug = () => localStorage.getItem('trompeta.debug') === '1';
+
+/** ¿Sube de `a` a `b`? Si comparten sitio en el papel (Mi♭ y Mi), decide la alteración. */
+const goesUp = (a: string, b: string) => (staffStep(noteOf(b)) - staffStep(noteOf(a)) || midiOf(b) - midiOf(a)) > 0;
 
 const PRAISE = ['¡Eso es!', '¡La tienes!', '¡Muy bien pensado!', '¡Así se hace!', '¡Qué oído!'];
 const PRAISE_RETRY = ['¡Ahora sí! La has sacado.', '¡Bien! A la segunda también vale.', '¡Eso! Lo has pensado mejor.'];
@@ -59,7 +63,7 @@ export function sesion(opts: SessionOptions): void {
   });
 
   const known = () => store.state.introduced;
-  const withAcc = (q?: string) => [...known(), ...(q ? [q] : [])].some((n) => parseNote(n).acc !== 0);
+  const withAcc = (q?: string) => [...known(), ...(q ? [q] : [])].some((n) => shown(parseNote(n)).acc !== 0);
 
   let sessionLogged = false;
   let won = 0; // monedas ganadas en esta sesión, para enseñarlas al despedirse
@@ -129,7 +133,7 @@ export function sesion(opts: SessionOptions): void {
     if (debug()) {
       document.body.dataset.q = JSON.stringify(q);
       if (q.kind === 'oido') document.body.dataset.a = midiOf(q.b) > midiOf(q.a) ? 'Sube' : 'Baja';
-      if (q.kind === 'direccion') document.body.dataset.a = staffStep(noteOf(q.b)) > staffStep(noteOf(q.a)) ? 'Sube' : 'Baja';
+      if (q.kind === 'direccion') document.body.dataset.a = goesUp(q.a, q.b) ? 'Sube' : 'Baja';
     }
     body.replaceChildren(
       q.kind === 'aprende' ? aprende(q.note)
@@ -166,7 +170,7 @@ export function sesion(opts: SessionOptions): void {
       h('div', { class: 'tarjeta papel' },
         renderNotes({ notes: [n], labels: true, guides: true }).el,
         h('div', { class: 'nombre-nota' }, fullName(id, [...known(), id])),
-        h('div', { class: 'etiqueta-hoja' }, `En la hoja de Daniel: ${teacherLabel(id)}`),
+        h('div', { class: 'etiqueta-hoja' }, `${byHorn('En la hoja de Daniel', 'Posición')}: ${teacherLabel(id)}`),
       ),
       h('div', { class: 'manos' },
         h('div', { class: 'enunciado' }, cat('senala', 100), h('div', {}, `Vive ${placeWords(id)}`, h('small', {}, how + (twins.length ? ` Como ${nameOf(twins[0])}: cambia el aire.` : '')))),
@@ -178,7 +182,7 @@ export function sesion(opts: SessionOptions): void {
             next();
           }),
         ),
-        h('p', { style: 'font-size:20px;font-weight:700;opacity:.9;text-align:center' }, 'Pon los dedos en tu trompeta, sin soplar.'),
+        h('p', { style: 'font-size:20px;font-weight:700;opacity:.9;text-align:center' }, `Pon los dedos en tu ${instrumentNow()}, sin soplar.`),
       ),
     );
   }
@@ -188,9 +192,10 @@ export function sesion(opts: SessionOptions): void {
     const n = parseNote(q.note);
     const t0 = performance.now();
     const paper = h('div', { class: 'tarjeta papel' }, renderNotes({ notes: [n], labels: q.help, guides: q.help }).el);
+    const seen = shown(n); // lo que se ve en el papel es lo que hay que nombrar
     const kb = nameKeyboard(withAcc(q.note), (letter, acc) => {
       kb.lock(true);
-      const ok = letter === n.letter && acc === n.acc;
+      const ok = letter === seen.letter && acc === seen.acc;
       const given = LETTER_NAMES[letter] + (acc === 1 ? '♯' : acc === -1 ? '♭' : '');
       record(q, ok, performance.now() - t0, given);
       if (ok) {
@@ -225,7 +230,8 @@ export function sesion(opts: SessionOptions): void {
 
   /** La nota con ese nombre más cercana a la correcta, para dibujarla al lado. */
   function nearestWithName(letter: number, acc: Accidental, ref: Note): Note {
-    const options = [ref.octave - 1, ref.octave, ref.octave + 1].map((o) => mkNote(letter, o, acc));
+    const o = shown(ref).octave;
+    const options = [o - 1, o, o + 1].map((x) => fromShown(mkNote(letter, x, acc)));
     return options.sort((a, b) => Math.abs(staffStep(a) - staffStep(ref)) - Math.abs(staffStep(b) - staffStep(ref)))[0];
   }
 
@@ -236,7 +242,7 @@ export function sesion(opts: SessionOptions): void {
     const t0 = performance.now();
     const valves = createValves();
     if (q.help) valves.hint(want.length ? want : null);
-    const tip = h('p', { style: 'font-size:20px;font-weight:700;opacity:.9;text-align:center;min-height:26px' }, q.help ? `Pista: ${valvesText(q.note)}.` : 'Primero en tu trompeta; luego aquí.');
+    const tip = h('p', { style: 'font-size:20px;font-weight:700;opacity:.9;text-align:center;min-height:26px' }, q.help ? `Pista: ${valvesText(q.note)}.` : `Primero en tu ${instrumentNow()}; luego aquí.`);
     const blow = button('💨 Soplar', () => {
       const got: Valves = valves.get();
       const ok = sameValves(got, want);
@@ -282,11 +288,7 @@ export function sesion(opts: SessionOptions): void {
     const paper = h('div', { class: 'tarjeta papel' }, holder);
     const range = { minStep: Math.min(-2, staffStep(n) - 1), maxStep: Math.max(10, staffStep(n) + 1) };
     let staff = renderNotes({ ...range, labels: q.help });
-    const placed = (): Note | null => {
-      if (step === null) return null;
-      const letter = (((step + 2) % 7) + 7) % 7;
-      return mkNote(letter, 4 + Math.floor((step + 2) / 7), acc);
-    };
+    const placed = (): Note | null => (step === null ? null : noteAtStep(step, acc));
     const draw = (extra: Note[] = [], colors?: string[]) => {
       const p = placed();
       staff = renderNotes({ ...range, notes: [...(p ? [p] : []), ...extra], labels: q.help || extra.length > 0, colors });
@@ -331,7 +333,7 @@ export function sesion(opts: SessionOptions): void {
       const p = placed();
       if (!p || done) return;
       done = true;
-      const ok = staffStep(p) === staffStep(n) && p.acc === n.acc;
+      const ok = staffStep(p) === staffStep(n) && shown(p).acc === shown(n).acc;
       record(q, ok, performance.now() - t0, noteId(p));
       if (ok) {
         playWritten(midi(n), 1.0);
@@ -388,13 +390,13 @@ export function sesion(opts: SessionOptions): void {
 
   // ───────── Dirección en el pentagrama ─────────
   function direccion(a: string, b: string): HTMLElement {
-    const up = staffStep(noteOf(b)) > staffStep(noteOf(a));
+    const up = goesUp(a, b);
     const leap = Math.abs(staffStep(noteOf(b)) - staffStep(noteOf(a))) > 1;
     const answer = (saidUp: boolean) => {
       playWritten(midiOf(a), 0.7);
       setTimeout(() => playWritten(midiOf(b), 0.9), 750);
       if (saidUp === up) celebrate(null, next, 1750);
-      else sheet('casi', `Casi. De la primera a la segunda, ${up ? 'sube' : 'baja'}.`, leap ? 'Da un salto.' : 'Va al escalón de al lado.', [button('Seguir', next)]);
+      else sheet('casi', `Casi. De la primera a la segunda, ${up ? 'sube' : 'baja'}.`, leap ? 'Da un salto.' : staffStep(noteOf(a)) === staffStep(noteOf(b)) ? 'Están en el mismo sitio: la diferencia la pone la alteración.' : 'Va al escalón de al lado.', [button('Seguir', next)]);
     };
     return h('div', { class: 'pregunta' },
       h('div', { class: 'tarjeta papel' }, renderNotes({ notes: [noteOf(a), noteOf(b)], showAccidentals: true }).el),
@@ -412,7 +414,7 @@ export function sesion(opts: SessionOptions): void {
     draw();
     const kb = nameKeyboard(withAcc(), (letter, acc) => {
       const n = parseNote(ids[pos]);
-      const ok = letter === n.letter && acc === n.acc;
+      const ok = letter === shown(n).letter && acc === shown(n).acc;
       const item = `${ids[pos]}|leer`;
       practiced.add(ids[pos]);
       if (!ok) struggled.add(ids[pos]);
@@ -444,7 +446,7 @@ export function sesion(opts: SessionOptions): void {
     if (levelNowDone) confetti(root);
     chime('win');
     const text = levelNowDone ? `¡Has terminado «${opts.level!.title}»!` : '¡Buen trabajo!';
-    say(`${text} Ahora, a tocarlo con la trompeta.`);
+    say(`${text} Ahora, a tocarlo con ${theHorn()}.`);
     body.replaceChildren(
       h('div', { class: 'centro-col' },
         cat('celebra', 210, 'bota'),
@@ -452,7 +454,7 @@ export function sesion(opts: SessionOptions): void {
         h('p', {}, 'Hoy has practicado:'),
         h('div', { class: 'fichas' }, ...notes.map((n) => h('div', { class: 'ficha' }, fullName(n, known())))),
         toPlay.length
-          ? h('div', { class: 'opciones' }, button('🎺 Ahora tócalo', () => warmup(toPlay), 'turquesa'), button('Hoy no tengo la trompeta', goodbye, 'fantasma peque'))
+          ? h('div', { class: 'opciones' }, button([hornIcon(), ' Ahora tócalo'], () => warmup(toPlay), 'turquesa'), button(`Hoy no tengo ${theHorn()}`, goodbye, 'fantasma peque'))
           : button('Seguir', goodbye),
       ),
     );
@@ -466,7 +468,7 @@ export function sesion(opts: SessionOptions): void {
         cat('toca', 190),
         h('h1', {}, 'Antes de tocar'),
         h('div', { class: 'fichas' }, h('div', { class: 'ficha' }, '🧍 Espalda recta'), h('div', { class: 'ficha' }, '🤸 Hombros flojos'), h('div', { class: 'ficha' }, '🌬️ Respira hondo')),
-        button('¡Lista!', () => play(toPlay), 'turquesa'),
+        button('¡Vamos!', () => play(toPlay), 'turquesa'),
       ),
     );
   }
@@ -492,7 +494,7 @@ export function sesion(opts: SessionOptions): void {
       h('div', { class: 'centro-col' },
         cat(tired ? 'duerme' : 'saluda', 220),
         h('h1', {}, tired ? 'Ya está por hoy' : text),
-        h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? 'Eso es lo que más enseña: la trompeta en las manos.' : 'La próxima vez, con la trompeta.'),
+        h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? `Eso es lo que más enseña: ${theHorn()} en las manos.` : `La próxima vez, con ${theHorn()}.`),
         won ? h('div', { class: 'premio' }, `+${won} `, coin(), h('small', {}, 'para tu gato')) : null,
         h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),

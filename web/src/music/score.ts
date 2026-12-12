@@ -1,5 +1,6 @@
 // Modelo de partitura: lo mínimo para los ejercicios del profesor y las piezas de la banda.
-import { parseNote, type Note } from './notes';
+import { parseNote, shown, type Accidental, type Note } from './notes';
+import { clefNow } from './instrumento';
 
 export type BaseDur = 'w' | 'h' | 'q' | 'e' | 's';
 export interface Ev {
@@ -67,10 +68,14 @@ export function badMeasures(score: Score): number[] {
 
 const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // Fa Do Sol Re La Mi Si
 
-/** Alteración de cada letra según la armadura (solo sostenidos, que es lo que usa la banda). */
-export function keyAccidentals(sharps: number): number[] {
+/** Armadura que se ve: en clave de fa, dos sostenidos menos (o dos bemoles más). Negativa = bemoles. */
+export const shownKey = (sharps: number): number => (clefNow() === 'fa' ? sharps - 2 : sharps);
+
+/** Alteración de cada letra según la armadura que se ve (positiva, sostenidos; negativa, bemoles). */
+export function keyAccidentals(key: number): number[] {
   const acc = [0, 0, 0, 0, 0, 0, 0];
-  SHARP_ORDER.slice(0, sharps).forEach((l) => (acc[l] = 1));
+  if (key > 0) SHARP_ORDER.slice(0, key).forEach((l) => (acc[l] = 1));
+  if (key < 0) SHARP_ORDER.slice(key).forEach((l) => (acc[l] = -1)); // Si Mi La Re Sol Do Fa
   return acc;
 }
 
@@ -78,16 +83,17 @@ export function keyAccidentals(sharps: number): number[] {
  * Qué alteración hay que dibujar delante de cada figura de un compás: la armadura manda,
  * una alteración dura todo el compás, y se pone becuadro para volver a la nota natural.
  */
-export function shownAccidentals(measure: Ev[], sharps: number): (-1 | 0 | 1 | null)[] {
-  const base = keyAccidentals(sharps);
+export function shownAccidentals(measure: Ev[], sharps: number): (Accidental | null)[] {
+  const base = keyAccidentals(shownKey(sharps));
   const state = new Map<string, number>();
   return measure.map((ev) => {
     if (!ev.note) return null;
-    const key = `${ev.note.letter}/${ev.note.octave}`;
-    const current = state.has(key) ? state.get(key)! : base[ev.note.letter];
-    if (current === ev.note.acc) return null;
-    state.set(key, ev.note.acc);
-    return ev.note.acc;
+    const n = shown(ev.note);
+    const key = `${n.letter}/${n.octave}`;
+    const current = state.has(key) ? state.get(key)! : base[n.letter];
+    if (current === n.acc) return null;
+    state.set(key, n.acc);
+    return n.acc;
   });
 }
 

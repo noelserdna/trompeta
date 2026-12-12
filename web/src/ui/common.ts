@@ -4,8 +4,9 @@ import { say, hush } from '../speech';
 import { unlockAudio } from '../audio/player';
 import { store } from '../store';
 import { coins } from '../state';
+import { instrumentNow, isEuph, type Instrument } from '../music/instrumento';
 
-export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara' | 'come' | 'corre' | 'acecha' | 'atrapa';
+export type Pose = 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara' | 'come' | 'corre' | 'acecha' | 'atrapa';
 
 let cleanup: (() => void) | null = null;
 
@@ -24,19 +25,31 @@ const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'anim
 /** Posturas en las que no lleva la trompeta. */
 const NO_HORN: Pose[] = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 
+/** Con bombardino, posturas que ya tienen dibujo disfrazado. En las demás sale sin instrumento. */
+const EUPH_DRESSED: Pose[] = [];
+
 /** Dibujo del gato con el disfraz y la trompeta que lleva puestos. */
-export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn): string {
+export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn, instrument: Instrument = instrumentNow()): string {
+  if (instrument === 'bombardino' && suit && !NO_HORN.includes(pose) && !EUPH_DRESSED.includes(pose)) {
+    if (pose === 'duerme') suit = '';
+    else pose = 'come';
+  }
   let file: string = pose;
   if (suit && pose !== 'cara') file = `${DRESSED.includes(pose) ? pose : 'saluda'}-${suit}`;
-  return `/gato/${file}${horn && !NO_HORN.includes(pose) ? `.${horn}` : ''}.webp`;
+  const dir = instrument === 'bombardino' && !NO_HORN.includes(pose) ? 'bombardino/' : '';
+  return `/gato/${dir}${file}${horn && !NO_HORN.includes(pose) ? `.${horn}` : ''}.webp`;
 }
 
 export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
   const img = h('img', { class: `gato ${cls}`, src: catSrc(pose), width: size, height: size, alt: '', draggable: 'false' });
   // Sin conexión puede faltar alguna combinación: se enseña el gato de siempre.
-  img.addEventListener('error', () => (img.src = `/gato/${pose}.webp`), { once: true });
+  img.addEventListener('error', () => (img.src = catSrc(pose, '', '')), { once: true });
   return img;
 }
+
+/** 🎺, o el bombardino dibujado (no tiene emoji). */
+export const hornIcon = (): Node =>
+  isEuph() ? h('img', { class: 'icono-horn', src: '/gato/bombardino/icono.webp', alt: '', draggable: 'false' }) : document.createTextNode('🎺');
 
 /** Moneda dorada dibujada (el emoji de Apple es gris y parece una luna). */
 export const coin = (): HTMLElement => h('span', { class: 'moneda', 'aria-hidden': 'true' }, '★');
@@ -65,8 +78,8 @@ export function follow(b: HTMLElement, result: unknown): void {
   }
 }
 
-export function button(label: string | Node, fn: () => unknown, cls = ''): HTMLButtonElement {
-  const b = h('button', { class: `btn ${cls}` }, label);
+export function button(label: string | Node | (string | Node)[], fn: () => unknown, cls = ''): HTMLButtonElement {
+  const b = h('button', { class: `btn ${cls}` }, ...(Array.isArray(label) ? label : [label]));
   tap(b, () => {
     if (b.classList.contains('ocupado')) return;
     void unlockAudio();

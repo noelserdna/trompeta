@@ -7,18 +7,21 @@ export interface PitchResult {
   rms: number;
 }
 
+/** Frecuencias entre las que se busca. */
+export type Range = [min: number, max: number];
+export const LOW_RANGE: Range = [65, 700]; // bombardino: de Mi2 (82 Hz) a Si♭4 (466 Hz), con margen
 const MIN_FREQ = 140; // por debajo de Mi3 real (164,8 Hz), la nota más grave de la trompeta
 const MAX_FREQ = 1200; // por encima de Si♭5 real (932 Hz)
 
-export function detectPitch(buf: Float32Array, sampleRate: number, minRms = 0.008): PitchResult | null {
+export function detectPitch(buf: Float32Array, sampleRate: number, minRms = 0.008, [minFreq, maxFreq]: Range = [MIN_FREQ, MAX_FREQ]): PitchResult | null {
   const n = buf.length;
   let sum = 0;
   for (let i = 0; i < n; i++) sum += buf[i] * buf[i];
   const rms = Math.sqrt(sum / n);
   if (rms < minRms) return null;
 
-  const maxTau = Math.min(Math.floor(sampleRate / MIN_FREQ), n >> 1);
-  const minTau = Math.floor(sampleRate / MAX_FREQ);
+  const maxTau = Math.min(Math.floor(sampleRate / minFreq), n >> 1);
+  const minTau = Math.floor(sampleRate / maxFreq);
   const nsdf = new Float32Array(maxTau + 1);
   for (let tau = 0; tau <= maxTau; tau++) {
     let acf = 0;

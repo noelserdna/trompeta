@@ -1,7 +1,7 @@
 // Micrófono: se abre solo mientras se toca y se cierra al salir, porque en iPadOS capturar
 // cambia la sesión de audio y empeora el sonido del altavoz.
 import { audio, resumeAudio, setMicOpen, setPlaybackSession } from './player';
-import { detectPitch, type PitchResult } from './pitch';
+import { detectPitch, LOW_RANGE, type PitchResult } from './pitch';
 
 export interface MicInfo {
   sampleRate: number;
@@ -21,7 +21,7 @@ export class Mic {
     return !!this.stream;
   }
 
-  async start(onFrame: (r: PitchResult | null, level: number, clipped: boolean, timeMs: number) => void): Promise<MicInfo> {
+  async start(onFrame: (r: PitchResult | null, level: number, clipped: boolean, timeMs: number) => void, range: 'normal' | 'grave' = 'normal'): Promise<MicInfo> {
     await resumeAudio();
     // Safari rechaza capturar («AudioSession category is not compatible with audio capture») si la
     // sesión está en modo solo reproducción: hay que pasarla a reproducir y grabar ANTES de pedir el micro.
@@ -40,7 +40,9 @@ export class Mic {
     await resumeAudio();
     this.source = c.createMediaStreamSource(this.stream);
     this.analyser = c.createAnalyser();
-    this.analyser.fftSize = 2048;
+    // Una nota grave tarda más en repetirse: hace falta escuchar un trozo el doble de largo.
+    this.analyser.fftSize = range === 'grave' ? 4096 : 2048;
+    this.buf = new Float32Array(this.analyser.fftSize);
     this.source.connect(this.analyser);
     // Safari no procesa un nodo que no llega a la salida: se conecta con volumen cero para que el
     // analizador reciba el micrófono (sin esto todas las lecturas salían vacías en el iPad).
@@ -58,7 +60,7 @@ export class Mic {
         if (v > peak) peak = v;
         sum += v * v;
       }
-      onFrame(detectPitch(this.buf, c.sampleRate), Math.sqrt(sum / this.buf.length), peak > 0.98, performance.now());
+      onFrame(detectPitch(this.buf, c.sampleRate, 0.008, range === 'grave' ? LOW_RANGE : undefined), Math.sqrt(sum / this.buf.length), peak > 0.98, performance.now());
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);

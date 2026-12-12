@@ -1,12 +1,16 @@
 // Prepara las ilustraciones del gato (generadas con Artlist) para la web: ojos verdes, recorte,
 // tamaño, WebP y una copia de cada dibujo por color de trompeta.
 // Uso: node scripts/arte.mjs /carpeta/con/los/png   (saluda.png, saluda-esmoquin.png…)
+//      node scripts/arte.mjs /carpeta bombardino       (los del bombardino, en su propia carpeta)
 import sharp from 'sharp';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = process.argv[2];
-const POSES = ['guia', 'toca', 'celebra', 'animo', 'escucha', 'senala', 'duerme', 'saluda', 'cara', 'come', 'corre', 'acecha', 'atrapa'];
+const euph = process.argv[3] === 'bombardino';
+const OUT = `web/public/gato/${euph ? 'bombardino/' : ''}`;
+mkdirSync(OUT, { recursive: true });
+const POSES = ['toca', 'celebra', 'animo', 'escucha', 'senala', 'duerme', 'saluda', 'cara', 'come', 'corre', 'acecha', 'atrapa'];
 const NO_HORN = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 const GREEN = ['come', 'corre', 'acecha', 'atrapa']; // dibujadas ya con los ojos verdes
 const SUITS = ['', '-esmoquin', '-abejita'];
@@ -64,7 +68,7 @@ for (const pose of POSES) {
     if (!existsSync(file)) continue;
     const { data: d, info: { width: W, height: H } } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     // Ojos: de amarillo a verde (los disfraces ya vienen con ojos verdes).
-    if (!suit && !GREEN.includes(pose)) for (const part of goldParts(d, W, H)) {
+    if (!euph && !suit && !GREEN.includes(pose)) for (const part of goldParts(d, W, H)) {
       if (part.px.length < 900 || part.px.length > 8000 || part.top > 440) continue;
       const zone = grow(part.px, W, H, 12);
       for (let i = 0; i < W * H; i++) if (zone[i] && d[i * 4] > d[i * 4 + 2] + 12 && d[i * 4 + 1] > d[i * 4 + 2]) {
@@ -76,7 +80,7 @@ for (const pose of POSES) {
     let x0 = W, x1 = 0, y0 = H, y1 = 0;
     for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] > 8) { const x = i % W, y = (i / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const save = (data, name) => sharp(data, { raw: { width: W, height: H, channels: 4 } }).extract({ left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 })
-      .resize({ width: 560, height: 560, fit: 'inside' }).webp({ quality: 84, alphaQuality: 92 }).toFile(`web/public/gato/${name}.webp`);
+      .resize({ width: 560, height: 560, fit: 'inside' }).webp({ quality: 84, alphaQuality: 92 }).toFile(`${OUT}${name}.webp`);
     await save(d, `${pose}${suit}`);
     if (NO_HORN.includes(pose)) { console.log(pose + suit); continue; }
 
@@ -108,10 +112,10 @@ for (const pose of POSES) {
   }
 }
 // Iconos de la app: la cara del gato sobre la noche, con una luna detrás.
-for (const size of [180, 192, 512]) {
+if (!euph) for (const size of [180, 192, 512]) {
   const pad = Math.round(size * 0.14);
   const face = await sharp('web/public/gato/cara.webp').resize({ width: size - pad * 2, height: size - pad * 2, fit: 'inside' }).png().toBuffer();
   const bg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><defs><radialGradient id="g" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#3b4090"/><stop offset="1" stop-color="#1c1f4a"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="${size / 2}" cy="${size * 0.46}" r="${size * 0.36}" fill="#ffd166"/></svg>`);
   await sharp(bg).composite([{ input: face, gravity: 'south' }]).png().toFile(`web/public/icons/icon-${size}.png`);
 }
-console.log('iconos');
+if (!euph) console.log('iconos');

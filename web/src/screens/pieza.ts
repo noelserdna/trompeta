@@ -1,10 +1,11 @@
 // Partitura en tres pasos: 1 escucharla, 2 hacerla con los pistones, 3 tocarla. Siempre hay uno
 // recomendado, pero se puede entrar en cualquiera. Tocando una nota se oye y se ve cómo se hace.
 import { h, tap } from '../ui/dom';
-import { button, cat, coin, confetti, follow as whilePlaying, screen, show, topBar, type Pose } from '../ui/common';
+import { hornIcon, button, cat, coin, confetti, follow as whilePlaying, screen, show, topBar, type Pose } from '../ui/common';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { timeline, type Score, type TimedEv } from '../music/score';
+import { instrumentNow } from '../music/instrumento';
 import { displayName, fromMidi, midi } from '../music/notes';
 import { sameValves, soundingWith, valvesFor, valvesForMidi, valvesLabel } from '../music/fingerings';
 import { audio, click, playWritten, unlockAudio, type Playing } from '../audio/player';
@@ -68,10 +69,10 @@ export function pieza(opts: PieceOptions): void {
 
   const steps = () => store.state.pieceSteps[key] ?? [];
   const canPlay = sounding.every((e) => midi(e.ev.note!) <= MAX_PLAY_MIDI);
-  const STEPS: { id: PieceStep; icon: string; name: string; small: string; go: () => unknown }[] = [
+  const STEPS: { id: PieceStep; icon: string | Node; name: string; small: string; go: () => unknown }[] = [
     { id: 'oir', icon: '👂', name: 'Escucha', small: 'Síguela con los ojos', go: () => listen() },
     { id: 'pistones', icon: '🎹', name: 'Pistones', small: 'Nota a nota, sin prisa', go: () => stepValves() },
-    ...(canPlay ? [{ id: 'trompeta' as const, icon: '🎺', name: 'Tócala', small: 'Con tu trompeta', go: () => stepTrumpet() }] : []),
+    ...(canPlay ? [{ id: 'trompeta' as const, icon: hornIcon(), name: 'Tócala', small: `Con tu ${instrumentNow()}`, go: () => stepTrumpet() }] : []),
   ];
   /** El paso que falta después del último hecho; si no hay, el primero que falte. */
   const nextStep = () => {
