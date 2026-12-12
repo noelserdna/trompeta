@@ -27,7 +27,7 @@ const answers = report.answers as Record<string, string>;
 window.addEventListener('error', (e) => (report.errors as string[]).push(String(e.message)));
 window.addEventListener('unhandledrejection', (e) => (report.errors as string[]).push(String(e.reason)));
 
-const app = document.getElementById('app')!;
+const app = document.getElementById('prueba')!;
 const card = (title: string, ...kids: (Node | string)[]) => h('section', { class: 'tarjeta' }, h('h2', {}, title), ...kids);
 const btn = (label: string, fn: () => void, cls = '') => {
   const b = h('button', { class: `btn peque ${cls}` }, label);

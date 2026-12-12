@@ -6,6 +6,8 @@
     <meta name="robots" content="noindex" />
     <title>Prueba del iPad · Trompeta</title>
     <style>
+      html, body { height: auto; min-height: 100%; }
+      .volver { justify-self: start; display: inline-block; padding: 12px 22px; border-radius: 999px; background: var(--crema); color: var(--tinta); font-weight: 800; font-size: 20px; text-decoration: none; }
       body { overflow: auto; user-select: text; -webkit-user-select: text; }
       main { max-width: 760px; margin: 0 auto; padding: 24px 20px 80px; display: grid; gap: 20px; }
       section { padding: 22px; display: grid; gap: 14px; }
@@ -25,7 +27,9 @@
     </style>
   </head>
   <body>
-    <main id="app"></main>
+    <main id="prueba">
+      <a class="volver" href="/">← Volver a la app</a>
+    </main>
     <script type="module" src="/src/prueba.ts"></script>
   </body>
 </html>
