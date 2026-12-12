@@ -78,7 +78,7 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
       status,
       h('div', { class: 'opciones' },
         button('🔊 Oírla', () => playWritten(midi(parseNote(id)), 1.4), 'claro peque'),
-        !micOn && micSupported() ? button('🎤 Escúchame', () => void enableMic(), 'turquesa peque') : null,
+        !micOn && micSupported() ? button('🎤 Escúchame', enableMic, 'turquesa peque') : null,
         button('Ya la toqué', advance, 'peque'),
       ),
     );

@@ -226,7 +226,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       t?.name ?? (slot === 'suit' ? 'Sin disfraz' : 'Dorada'),
       worn || owned ? h('small', {}, worn ? (slot === 'suit' ? '✓ Puesto' : '✓ Puesta') : 'Poner') : h('small', {}, coin(), String(t!.price)));
     tap(b, () => {
-      if (worn) return;
+      if (worn) return tell(slot === 'suit' ? 'Ya voy así.' : 'Ya la llevo.', '¿Probamos otra cosa?');
       if (owned) {
         store.emit('wear', { slot, id });
         return gato(tab);

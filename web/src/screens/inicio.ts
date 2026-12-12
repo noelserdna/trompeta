@@ -1,6 +1,6 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { cat, roundButton, screen, show, purse } from '../ui/common';
+import { cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
 import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
@@ -76,7 +76,8 @@ export async function inicio(): Promise<void> {
             return i;
           })()),
         );
-        if (isOpen) tap(b, go(() => void openLevel(l)));
+        if (isOpen) tap(b, go(() => follow(b, openLevel(l))));
+        else locked(b, `Primero termina «${cur.title}»`);
         return b;
       })),
     );
@@ -88,7 +89,7 @@ export async function inicio(): Promise<void> {
     return b;
   };
   const main = h('button', { class: 'btn', style: 'font-size:32px;min-height:88px' }, `▶ ${st.sessions === 0 ? 'Empezar' : 'Seguir'}`);
-  tap(main, go(() => void openLevel(cur)));
+  tap(main, go(() => follow(main, openLevel(cur))));
 
   const sleeping = today >= 2;
   const pic = cat(sleeping ? 'duerme' : 'saluda', 300);
@@ -142,7 +143,7 @@ export async function inicio(): Promise<void> {
     if (!hw || (!hw.notes.length && !hw.piece)) return hwSlot.replaceChildren();
     const b = h('button', { class: 'tarjeta deberes' }, h('span', { class: 'icono' }, '📌'),
       h('div', {}, h('b', {}, 'Deberes de esta semana'), h('span', {}, hw.text || hw.notes.map(nameOf).join(' · '))));
-    tap(b, go(() => void openHomework(hw)));
+    tap(b, go(() => follow(b, openHomework(hw))));
     hwSlot.replaceChildren(b);
   };
   paintHomework(cachedHomework(p.id));

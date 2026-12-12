@@ -1,7 +1,7 @@
 // Zona de mayores: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes
 // que manda Daniel, se ve qué celebrar y qué practicar juntos, y se corrige la hoja escrita.
 import { h, tap } from '../ui/dom';
-import { button, screen, show, topBar } from '../ui/common';
+import { aviso, button, screen, show, topBar } from '../ui/common';
 import { store } from '../store';
 import { familyCode } from '../api';
 import { SKILLS, itemKey, LEVELS } from '../music/curriculum';
@@ -149,11 +149,11 @@ async function panel(): Promise<void> {
     for (const s of pc.sections ?? []) pieceSel.append(h('option', { value: `${pc.id}|${s.from}|${s.to}`, selected: hw.piece === pc.id && hw.from === s.from }, `${pc.title} · ${s.name}`));
   }
   const tempo = h('input', { type: 'number', class: 'campo', style: 'width:130px;font-size:20px', min: 40, max: 120, value: hw.tempo ?? 60 });
-  const saved = h('span', { style: 'font-weight:800;color:#1f8a70' });
-  const preset = (label: string, ids: string[]) => button(label, () => {
+  const preset = (label: string, ids: string[]) => button(label, async () => {
     ids.forEach((i) => selected.add(i));
-    void panel();
-    void saveHomework(p.id, collect());
+    const ok = await saveHomework(p.id, collect()).then(() => true, () => false);
+    await panel();
+    aviso(ok ? 'Notas añadidas a los deberes ✓' : 'Sin conexión: guardado solo en este dispositivo');
   }, 'claro peque');
   const collect = (): Homework => {
     const [piece, from, to] = pieceSel.value.split('|');
@@ -177,13 +177,13 @@ async function panel(): Promise<void> {
     h('p', { style: 'margin-top:10px' }, 'Velocidad (negras por minuto): ', tempo),
     h('div', { class: 'chips', style: 'margin-top:14px;align-items:center' },
       button('Guardar deberes', async () => {
-        await saveHomework(p.id, collect()).then(() => (saved.textContent = 'Guardado.'), () => (saved.textContent = 'Guardado en este dispositivo; se subirá con conexión.'));
+        await saveHomework(p.id, collect()).then(() => aviso('Deberes guardados ✓'), () => aviso('Sin conexión: guardados solo en este dispositivo'));
       }, 'peque'),
       button('Quitar deberes', async () => {
-        await saveHomework(p.id, null).catch(() => undefined);
-        void panel();
+        const ok = await saveHomework(p.id, null).then(() => true, () => false);
+        await panel();
+        aviso(ok ? 'Deberes quitados ✓' : 'Sin conexión: quitados solo en este dispositivo');
       }, 'claro peque'),
-      saved,
     ),
   );
 
@@ -217,13 +217,12 @@ async function panel(): Promise<void> {
 
   // ── Para Daniel ──
   const reportText = report(st, p.nick);
-  const copied = h('span', { style: 'font-weight:800;color:#1f8a70' });
   const forTeacher = h('section', { class: 'tarjeta' },
     h('h2', {}, 'Informe para Daniel'),
     h('pre', { style: 'white-space:pre-wrap;font:inherit;font-size:17px;background:var(--crema-2);padding:14px;border-radius:14px;margin:0 0 12px' }, reportText),
-    h('div', { class: 'chips', style: 'align-items:center' }, button('Copiar', () => {
-      void navigator.clipboard?.writeText(reportText).then(() => (copied.textContent = 'Copiado.'));
-    }, 'claro peque'), copied),
+    h('div', { class: 'chips', style: 'align-items:center' }, button('Copiar', async () => {
+      await navigator.clipboard.writeText(reportText).then(() => aviso('Informe copiado ✓'), () => aviso('No se ha podido copiar'));
+    }, 'claro peque')),
   );
 
   // ── Ajustes ──
@@ -260,16 +259,15 @@ async function panel(): Promise<void> {
 
 function concert(st: State): HTMLElement {
   const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 8, placeholder: '0–8' });
-  const done = h('span', { style: 'font-weight:800;color:#1f8a70' });
   return h('div', { class: 'chips', style: 'align-items:center' },
     'Notas que han salido de 8: ', okInput,
     button('Apuntar concierto', () => {
       const ok = Math.max(0, Math.min(8, Number(okInput.value)));
-      if (okInput.value === '') return;
+      if (okInput.value === '') return aviso('Escribe cuántas notas han salido');
       store.emit('concert', { ok, total: 8 });
-      done.textContent = 'Apuntado.';
+      okInput.value = '';
+      aviso(`Concierto apuntado: ${ok} de 8 ✓`);
     }, 'claro peque'),
-    done,
     st.concerts.length ? h('span', {}, ' Anteriores: ' + st.concerts.slice(-4).map((c) => `${new Date(c.ts).toLocaleDateString('es-ES')}: ${c.ok}/${c.total}`).join(' · ')) : '',
   );
 }
@@ -320,7 +318,6 @@ async function hoja(): Promise<void> {
       h('p', {}, 'Bajando son los mismos, al revés.'));
   }
   const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 26, placeholder: '0–26' });
-  const saved = h('span', { style: 'font-weight:800;color:#1f8a70' });
   const page = h('div', { class: 'mayores', style: 'flex:1;min-height:0' },
     h('section', { class: 'tarjeta' },
       h('h2', {}, 'Escala cromática de Do a Do'),
@@ -334,11 +331,11 @@ async function hoja(): Promise<void> {
         button('Ver solución', () => (solution.style.display = solution.style.display === 'none' ? 'block' : 'none'), 'claro peque'),
         'Notas bien escritas (de 26): ', okInput,
         button('Apuntar', () => {
-          if (okInput.value === '') return;
+          if (okInput.value === '') return aviso('Escribe cuántas notas están bien');
           store.emit('sheet', { ok: Math.max(0, Math.min(26, Number(okInput.value))), total: 26, piece: 'cromatica-a' });
-          saved.textContent = 'Apuntado.';
+          aviso(`Apuntado: ${okInput.value} de 26 ✓`);
+          okInput.value = '';
         }, 'claro peque'),
-        saved,
       ),
     ),
   );

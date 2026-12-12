@@ -12,7 +12,7 @@ export function libre(): void {
   const paper = h('div', { class: 'tarjeta papel' }, renderNotes({}).el);
   const valves = createValves();
   valves.lock(true);
-  const msg = h('div', { class: 'enunciado' }, cat('escucha', 110), h('div', {}, 'Toca una nota larga', h('small', {}, 'Te digo cuál es y qué pistones lleva.')));
+  const msg = h('div', { class: 'enunciado' }, cat('escucha', 110), h('div', {}, 'Encendiendo el micrófono…'));
   const hands = h('div', { class: 'manos' }, msg, valves.el);
   show(screen(topBar('Toco libre', () => void inicio()), h('div', { class: 'pregunta' }, paper, hands)), stopListening);
   const begin = async () => {
@@ -26,9 +26,12 @@ export function libre(): void {
         const tune = Math.abs(hd.cents) < 20 ? 'Afinada' : hd.cents > 0 ? 'Un pelín alta' : 'Un pelín baja';
         msg.replaceChildren(cat('escucha', 110), h('div', {}, `${displayName(n)} · ${valvesLabel(v)}`, h('small', {}, tune)));
       });
+      if (!valves.el.isConnected) return stopListening(); // ha salido mientras se pedía permiso
+      msg.replaceChildren(cat('escucha', 110), h('div', {}, h('span', { class: 'oyendo', style: 'min-height:0;justify-content:center;font-size:inherit' }, h('span', { class: 'punto' }), 'Te escucho'), h('small', {}, 'Toca una nota larga: te digo cuál es y qué pistones lleva.')));
     } catch {
       msg.replaceChildren(cat('animo', 110), h('div', {}, 'No puedo usar el micrófono', h('small', {}, 'Pide a un mayor que dé permiso.')));
-      hands.append(button('Probar otra vez', () => void begin(), 'peque'));
+      hands.querySelector('.btn')?.remove();
+      hands.append(button('Probar otra vez', begin, 'peque'));
     }
   };
   void begin();

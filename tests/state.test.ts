@@ -181,3 +181,15 @@ describe('monedas del gato', () => {
     expect(st.horn).toBe('negra');
   });
 });
+
+describe('pasos de una partitura', () => {
+  it('escuchar se apunta sin dar monedas ni terminar el nivel; pistones y trompeta, sí', () => {
+    const heard = derive([ev('heard', { piece: 'christus-vincit:7-16' })]);
+    expect(heard.pieceSteps['christus-vincit:7-16']).toEqual(['oir']);
+    expect(heard.earned).toBe(0);
+    expect(heard.piecesDone['christus-vincit:7-16']).toBeUndefined();
+    const st = derive([ev('heard', { piece: 'cromatica-a' }), ev('piece', { piece: 'cromatica-a', mode: 'pistones' }), ev('piece', { piece: 'cromatica-a', mode: 'trompeta' }), ev('piece', { piece: 'escalera', mode: 'pistones' })]);
+    expect(st.pieceSteps['cromatica-a']).toEqual(['oir', 'pistones', 'trompeta']);
+    expect(st.lastPiece).toBe('cromatica-a');
+  });
+});

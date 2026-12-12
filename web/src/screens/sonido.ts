@@ -1,5 +1,5 @@
 // Prueba de sonido: la misma nota por cuatro vías. Se elige la que se oiga y la app la recuerda.
-import { h } from '../ui/dom';
+import { h, pressable } from '../ui/dom';
 import { screen, show } from '../ui/common';
 import { api } from '../api';
 import { audio, loadSamples, playWritten, resumeAudio, setSoundMode, soundMode, takeTrail, type SoundMode } from '../audio/player';
@@ -22,6 +22,7 @@ export function sonido(done: () => void): void {
   // Aquí se usa «click» y no `tap`: Safari solo desbloquea el sonido al completar el toque.
   const click = (label: string, cls: string, fn: () => void) => {
     const b = h('button', { class: `btn ${cls}` }, label);
+    pressable(b);
     b.addEventListener('click', fn);
     return b;
   };

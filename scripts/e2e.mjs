@@ -131,13 +131,13 @@ await snap('inicio-con-avance');
 
 // Cuaderno y partitura
 await press('.atajo:has-text("Mi cuaderno")');
-await page.waitForSelector('.fila-pieza');
+await page.waitForSelector('.pieza-card');
 await pause(300);
 await snap('cuaderno');
-await press('.fila-pieza:has-text("Escala cromática A")');
+await press('.pieza-card:has-text("Escala cromática A")');
 await pause(600);
 await snap('partitura');
-await press('.btn:has-text("Con pistones")');
+await press('[data-paso="pistones"]');
 await pause(300);
 await press('.btn:has-text("Soplar")'); // Do: al aire
 await pause(300);
@@ -145,13 +145,15 @@ for (const x of [1, 2, 3]) await press(`.piston[data-piston="${x}"]`);
 await press('.btn:has-text("Soplar")'); // Do#: 123
 await pause(400);
 await snap('partitura-pistones');
-await press('.btn:has-text("Parar")');
-await press('.btn:has-text("Escuchar")');
+await press('.btn:has-text("Pasos")');
+await press('[data-paso="oir"]');
 await pause(6500);
 await snap('partitura-sonando');
 await press('.barra-sup .btn-redondo');
 await pause(300);
-await press('.fila-pieza:has-text("Christus Vincit"):has-text("entera")');
+await press('[data-carpeta="christus-vincit"]');
+await pause(600);
+await press('[data-pieza="christus-vincit"]');
 await pause(600);
 await snap('christus');
 await press('.barra-sup .btn-redondo');

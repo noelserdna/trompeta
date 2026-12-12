@@ -1,14 +1,16 @@
-// Partitura con cursor: escuchar a tempo, seguirla con los pistones o tocarla con la trompeta.
-import { h } from '../ui/dom';
-import { button, cat, confetti, screen, show, topBar } from '../ui/common';
+// Partitura en tres pasos: 1 escucharla, 2 hacerla con los pistones, 3 tocarla. Siempre hay uno
+// recomendado, pero se puede entrar en cualquiera. Tocando una nota se oye y se ve cómo se hace.
+import { h, tap } from '../ui/dom';
+import { button, cat, coin, confetti, follow as whilePlaying, screen, show, topBar, type Pose } from '../ui/common';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { timeline, type Score, type TimedEv } from '../music/score';
 import { displayName, fromMidi, midi } from '../music/notes';
 import { sameValves, soundingWith, valvesFor, valvesForMidi, valvesLabel } from '../music/fingerings';
-import { audio, click, playWritten, type Playing } from '../audio/player';
-import { micSupported, startListening, stopListening } from '../audio/listen';
+import { audio, click, playWritten, unlockAudio, type Playing } from '../audio/player';
+import { startListening, stopListening } from '../audio/listen';
 import { MAX_PLAY_MIDI } from '../music/curriculum';
+import { rewardNow, type PieceStep } from '../state';
 import { store } from '../store';
 import { say } from '../speech';
 
@@ -20,32 +22,34 @@ export interface PieceOptions {
   onExit: () => void;
 }
 
-type Mode = 'oir' | 'pistones' | 'trompeta';
-
 export function pieza(opts: PieceOptions): void {
   const { score } = opts;
   const events = timeline(score);
   const sounding = events.filter((e) => e.ev.note);
   let tempo = opts.tempo ?? score.tempo;
-  let mode: Mode = 'oir';
+  const key = opts.doneKey ?? score.id;
+  let mode: PieceStep | null = null; // null = eligiendo paso
+  let withSound = true;
   let view: ScoreView;
   let timer = 0;
   let playing: Playing[] = [];
   let step = 0; // posición dentro de `sounding` en los modos paso a paso
   const started = Date.now();
-  let done = false;
+  const finished = new Set<PieceStep>(); // en esta visita, para no apuntarlo dos veces
 
   const paper = h('div', { class: 'tarjeta papel-partitura' });
   const controls = h('div', { class: 'controles' });
   const status = h('div', { class: 'oyendo', style: 'justify-content:center' });
   const pulse = h('div', { class: 'pulso' }, ...Array.from({ length: score.time[0] }, () => h('i')));
-  const root = screen(topBar(opts.title ?? score.title, () => opts.onExit(), pulse), paper, status, controls);
+  const count = h('div', { class: 'cuenta-atras' });
+  const root = screen(topBar(opts.title ?? score.title, () => opts.onExit(), pulse), paper, status, controls, count);
 
   const stopAll = () => {
     clearTimeout(timer);
     playing.forEach((p) => p.stop());
     playing = [];
     stopListening();
+    count.textContent = '';
     pulse.querySelectorAll('i').forEach((i) => i.classList.remove('on'));
   };
   show(root, stopAll);
@@ -62,26 +66,112 @@ export function pieza(opts: PieceOptions): void {
     g?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   };
 
-  function complete() {
-    if (done) return;
-    done = true;
-    store.emit('piece', { piece: opts.doneKey ?? score.id, mode, secs: Math.round((Date.now() - started) / 1000) });
-    confetti(root);
-    status.replaceChildren(cat('celebra', 70), h('span', {}, '¡De principio a fin!'));
-    say('¡De principio a fin!');
-    void store.flush();
+  const steps = () => store.state.pieceSteps[key] ?? [];
+  const canPlay = sounding.every((e) => midi(e.ev.note!) <= MAX_PLAY_MIDI);
+  const STEPS: { id: PieceStep; icon: string; name: string; small: string; go: () => unknown }[] = [
+    { id: 'oir', icon: '👂', name: 'Escucha', small: 'Síguela con los ojos', go: () => listen() },
+    { id: 'pistones', icon: '🎹', name: 'Pistones', small: 'Nota a nota, sin prisa', go: () => stepValves() },
+    ...(canPlay ? [{ id: 'trompeta' as const, icon: '🎺', name: 'Tócala', small: 'Con tu trompeta', go: () => stepTrumpet() }] : []),
+  ];
+  /** El paso que falta después del último hecho; si no hay, el primero que falte. */
+  const nextStep = () => {
+    const missing = STEPS.filter((s) => !steps().includes(s.id));
+    const last = STEPS.reduce((m, s, i) => (steps().includes(s.id) ? i : m), -1);
+    return missing.find((s) => STEPS.indexOf(s) > last) ?? missing[0];
+  };
+
+  const tell = (pose: Pose, text: string, small = '') =>
+    status.replaceChildren(h('div', { class: 'enunciado guia' }, cat(pose, 64), h('div', {}, text, small ? h('small', {}, small) : null)));
+
+  function complete(step: PieceStep) {
+    let won = 0;
+    if (!finished.has(step)) {
+      finished.add(step);
+      const secs = Math.round((Date.now() - started) / 1000);
+      if (step === 'oir') store.emit('heard', { piece: key, secs });
+      else {
+        won = rewardNow(store.state, 'piece');
+        store.emit('piece', { piece: key, mode: step, secs });
+      }
+      void store.flush();
+    }
+    stopAll();
+    mode = null;
+    view.setCursor(-1);
+    const next = nextStep();
+    const text = step === 'oir' ? '¡Ya la has escuchado!' : '¡De principio a fin!';
+    if (step !== 'oir') confetti(root);
+    const small = next ? `Ahora: ${next.name.toLowerCase()}.` : 'Ya has hecho todos los pasos. ¡Esta pieza es tuya!';
+    tell('celebra', text, small);
+    if (won) status.append(h('div', { class: 'premio chico' }, `+${won} `, coin()));
+    say(`${text} ${small}`);
+    paintSteps();
   }
 
-  // Escuchar a tempo, con claqueta de un compás y pulso visible.
-  function listen(withSound: boolean) {
+  /** Los pasos en grande: hecho (✓), el que toca ahora (resaltado) y los demás. */
+  function paintSteps() {
+    const next = nextStep();
+    controls.replaceChildren(...STEPS.map((s, i) => {
+      const done = steps().includes(s.id);
+      const b = h('button', { class: `paso${done ? ' hecho' : ''}${s === next ? ' actual' : ''}`, 'data-paso': s.id },
+        h('span', { class: 'num' }, done ? '✓' : String(i + 1)),
+        h('span', { class: 'icono' }, s.icon),
+        h('span', { class: 'texto' }, h('b', {}, s.name), h('small', {}, s.small)));
+      tap(b, () => {
+        void unlockAudio();
+        whilePlaying(b, s.go());
+      });
+      return b;
+    }));
+  }
+
+  function choose() {
     stopAll();
+    mode = null;
+    view.setCursor(-1);
+    const next = nextStep();
+    tell('senala', next ? (steps().length ? `Sigue con «${next.name}»` : 'Empieza por «Escucha»') : '¡Esta ya es tuya! Repite lo que quieras', 'O toca una nota para oírla.');
+    paintSteps();
+  }
+  const back = () => button('← Pasos', choose, 'fantasma peque');
+
+  // Una nota suelta: se oye y se dice cómo se hace. Solo cuando no está sonando ni tocando.
+  paper.addEventListener('click', (ev) => {
+    if (mode) return;
+    let best: TimedEv | undefined;
+    let dist = 60;
+    for (const e of sounding) {
+      const r = view.el.querySelector(`[data-i="${e.index}"]`)!.getBoundingClientRect();
+      const dx = Math.max(r.left - ev.clientX, 0, ev.clientX - r.right);
+      const dy = Math.max(r.top - ev.clientY, 0, ev.clientY - r.bottom);
+      const d = Math.hypot(dx, dy);
+      if (d < dist) {
+        dist = d;
+        best = e;
+      }
+    }
+    if (!best) return;
+    void unlockAudio();
+    const n = best.ev.note!;
+    playing.forEach((p) => p.stop());
+    playing = [playWritten(midi(n), 0.9)];
+    view.setCursor(best.index);
+    tell('escucha', displayName(n), `Pistones: ${valvesFor(n).length ? valvesLabel(valvesFor(n)) : 'ninguno, al aire'}`);
+  });
+
+  // Escuchar a tempo, con claqueta de un compás y pulso visible.
+  function listen() {
+    stopAll();
+    view.setCursor(-1);
+    mode = 'oir';
     const c = audio();
     const beat = 60 / tempo;
     const lead = score.time[0];
     const t0 = c.currentTime + 0.15;
     for (let b = 0; b < lead; b++) click(t0 + b * beat, b === 0);
     const start = t0 + lead * beat;
-    if (withSound) for (const e of sounding) playing.push(playWritten(midi(e.ev.note!), Math.max(0.12, e.ev.beats * beat * 0.92), start + e.start * beat));
+    const heard = withSound;
+    if (heard) for (const e of sounding) playing.push(playWritten(midi(e.ev.note!), Math.max(0.12, e.ev.beats * beat * 0.92), start + e.start * beat));
     const total = events.length ? events[events.length - 1].start + events[events.length - 1].ev.beats : 0;
     let lastBeat = -99;
     const tick = () => {
@@ -90,6 +180,7 @@ export function pieza(opts: PieceOptions): void {
       if (b !== lastBeat) {
         lastBeat = b;
         pulse.querySelectorAll('i').forEach((i, k) => i.classList.toggle('on', k === ((b % lead) + lead) % lead));
+        count.textContent = b < lead ? String(lead - Math.max(0, b)) : '';
       }
       if (pos >= 0) {
         let cur: TimedEv | undefined;
@@ -97,13 +188,42 @@ export function pieza(opts: PieceOptions): void {
         if (cur) follow(cur.index);
       }
       if (pos < total + 0.3) timer = window.setTimeout(tick, 30);
+      else if (heard) complete('oir');
       else {
         view.setCursor(-1);
-        renderControls();
+        stopAll();
+        mode = null;
+        listenControls(false);
       }
     };
     tick();
-    renderControls(true);
+    listenControls(true);
+  }
+
+  function listenControls(isPlaying: boolean) {
+    tell('escucha', withSound ? 'Síguela con los ojos' : 'Solo el pulso: cántala tú', 'Cuenta hasta que empiece y sigue la nota naranja.');
+    const tempoLabel = h('span', {}, `♩ = ${tempo}`);
+    const slider = h('input', { type: 'range', min: 40, max: 120, step: 2, value: tempo, 'aria-label': 'Velocidad' });
+    slider.addEventListener('input', () => {
+      tempo = Number(slider.value);
+      tempoLabel.textContent = `♩ = ${tempo}`;
+    });
+    // Al soltar, vuelve a empezar a la velocidad nueva: así se nota que ha cambiado.
+    slider.addEventListener('change', () => isPlaying && listen());
+    const sound = button(withSound ? '🥁 Solo el pulso' : '🎵 Con la música', () => {
+      withSound = !withSound;
+      listen();
+    }, 'fantasma peque');
+    controls.replaceChildren(back(),
+      isPlaying
+        ? button('■ Parar', () => {
+            stopAll();
+            mode = null;
+            view.setCursor(-1);
+            listenControls(false);
+          }, 'claro peque sonando')
+        : button('▶ Otra vez', listen, 'claro peque'),
+      sound, h('label', { class: 'deslizador' }, '🐢', slider, '🐇', tempoLabel));
   }
 
   // Paso a paso con los pistones: no hay prisa, cada nota espera a que acierte.
@@ -126,9 +246,7 @@ export function pieza(opts: PieceOptions): void {
         view.mark(t.index, 'bien');
         step++;
         if (step >= sounding.length) {
-          view.setCursor(-1);
-          complete();
-          renderControls();
+          complete('pistones');
           return;
         }
         // Se dejan puestos solo los pistones que repiten en la nota siguiente: como en la trompeta.
@@ -142,12 +260,13 @@ export function pieza(opts: PieceOptions): void {
         setTimeout(() => valves.hint(null), 1800);
       }
     }, 'turquesa');
-    controls.replaceChildren(valves.el, blow, button('Parar', () => renderControls(), 'fantasma peque'));
+    controls.replaceChildren(valves.el, blow, back());
     paint();
   }
 
   // Con la trompeta: el micrófono escucha y el cursor avanza cuando suena la nota. Nunca cuenta fallos.
   async function stepTrumpet() {
+    let micOn = false;
     stopAll();
     mode = 'trompeta';
     step = 0;
@@ -155,17 +274,16 @@ export function pieza(opts: PieceOptions): void {
     const skip = () => {
       step++;
       if (step >= sounding.length) {
-        view.setCursor(-1);
-        complete();
-        renderControls();
+        complete('trompeta');
       } else paint();
     };
     const paint = () => {
       follow(target().index);
       const n = target().ev.note!;
-      status.replaceChildren(h('span', { class: 'punto' }), h('span', {}, `Toca ${displayName(n)} · pistones ${valvesLabel(valvesFor(n))}`));
+      status.replaceChildren(...(micOn ? [h('span', { class: 'punto' })] : []), h('span', {}, `Toca ${displayName(n)} · pistones ${valvesLabel(valvesFor(n))}`));
     };
-    controls.replaceChildren(button('Ya la toqué', skip, 'peque'), button('Parar', () => renderControls(), 'fantasma peque'));
+    controls.replaceChildren(button('Ya la toqué', skip, 'peque'), back());
+    tell('escucha', 'Encendiendo el micrófono…');
     try {
       await startListening((hd) => {
         if (mode !== 'trompeta' || step >= sounding.length) return;
@@ -180,39 +298,14 @@ export function pieza(opts: PieceOptions): void {
           status.replaceChildren(h('span', {}, `Te oigo ${displayName(fromMidi(hd.written))}. Busca ${displayName(n)} (${valvesLabel(valvesFor(n))}).`));
         }
       });
+      if (mode !== 'trompeta') return stopListening(); // ha vuelto atrás mientras se pedía permiso
+      micOn = true;
       paint();
     } catch {
+      if (mode !== 'trompeta') return;
       status.replaceChildren(h('span', {}, 'No puedo usar el micrófono. Puedes tocar y pulsar «Ya la toqué».'));
-      paint();
     }
   }
 
-  function renderControls(isPlaying = false) {
-    if (!isPlaying) stopAll();
-    const tempoLabel = h('span', {}, `♩ = ${tempo}`);
-    const slider = h('input', { type: 'range', min: 40, max: 120, step: 2, value: tempo, 'aria-label': 'Velocidad' });
-    slider.addEventListener('input', () => {
-      tempo = Number(slider.value);
-      tempoLabel.textContent = `♩ = ${tempo}`;
-    });
-    const canPlay = sounding.every((e) => midi(e.ev.note!) <= MAX_PLAY_MIDI);
-    if (!isPlaying) status.replaceChildren(done ? h('span', {}, '¡Completada! Puedes repetirla cuando quieras.') : h('span', {}, 'Primero escucha. Luego, los pistones. Después, tu trompeta.'));
-    const items: (Node | null)[] = [
-      isPlaying
-        ? button('■ Parar', () => renderControls(), 'claro peque')
-        : button('▶ Escuchar', () => {
-            mode = 'oir';
-            listen(true);
-          }, 'claro peque'),
-      button('🥁 Solo pulso', () => {
-        mode = 'oir';
-        listen(false);
-      }, 'fantasma peque'),
-      h('label', { class: 'deslizador' }, '🐢', slider, '🐇', tempoLabel),
-      button('🎹 Con pistones', stepValves, 'turquesa peque'),
-      canPlay && micSupported() ? button('🎺 Con mi trompeta', () => void stepTrumpet(), 'peque') : null,
-    ];
-    controls.replaceChildren(...items.filter((x): x is Node => !!x));
-  }
-  renderControls();
+  choose();
 }

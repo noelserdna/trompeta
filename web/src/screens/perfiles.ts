@@ -1,6 +1,6 @@
 // ¿Quién toca hoy? Solo apodo y color: nada que comparar entre hermanos.
 import { h, tap } from '../ui/dom';
-import { button, cat, screen, show } from '../ui/common';
+import { button, cat, follow, screen, show } from '../ui/common';
 import { store, type Profile } from '../store';
 import { say } from '../speech';
 import { inicio } from './inicio';
@@ -31,7 +31,7 @@ export async function perfiles(): Promise<void> {
     list.replaceChildren(
       ...profiles.map((p) => {
         const b = h('button', { class: 'perfil' }, avatar(p), p.nick);
-        tap(b, () => void enter(p));
+        tap(b, () => !b.classList.contains('ocupado') && follow(b, enter(p)));
         return b;
       }),
       ...(store.online ? [plus()] : []),
@@ -82,7 +82,7 @@ export async function perfiles(): Promise<void> {
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && void create());
     show(screen(h('div', { class: 'perfiles' }, cat('saluda', 150), title, preview, input, colors,
-      h('div', { class: 'opciones' }, button('Volver', () => void perfiles(), 'fantasma peque'), button('¡Vamos!', () => void create())))));
+      h('div', { class: 'opciones' }, button('Volver', () => void perfiles(), 'fantasma peque'), button('¡Vamos!', create)))));
     setTimeout(() => input.focus(), 250);
   }
 }

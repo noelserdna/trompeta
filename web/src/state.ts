@@ -6,7 +6,7 @@ export interface GameEvent {
   id: string;
   profile: string;
   ts: number;
-  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
+  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'heard' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
   data: Record<string, unknown>;
 }
 
@@ -22,6 +22,9 @@ export interface Item {
   confusedWith: Record<string, number>;
 }
 
+/** Los tres pasos de una partitura: escucharla, hacerla con los pistones y tocarla. */
+export type PieceStep = 'oir' | 'pistones' | 'trompeta';
+
 export interface State {
   items: Record<string, Item>;
   introduced: string[];
@@ -31,6 +34,8 @@ export interface State {
   played: number; // veces que ha tocado de verdad al acabar una sesión
   playedNotes: Record<string, number>;
   piecesDone: Record<string, number>; // id del trozo → veces completado
+  pieceSteps: Record<string, PieceStep[]>; // id del trozo → pasos hechos
+  lastPiece: string; // la última partitura en la que hizo algo
   rhythmDone: Record<string, number>;
   sheets: { ts: number; ok: number; total: number; piece: string }[];
   concerts: { ts: number; ok: number; total: number }[];
@@ -74,7 +79,7 @@ export const dayOf = (ts: number) => {
 };
 
 export function emptyState(): State {
-  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, rhythmDone: {}, sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
 }
 
 const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
@@ -161,8 +166,12 @@ export function apply(st: State, e: GameEvent): void {
       st.secondsByDay[day] = (st.secondsByDay[day] ?? 0) + Math.min(600, Number(d.secs) || 0);
       break;
     }
+    case 'heard':
+      pieceStep(st, String(d.piece), 'oir');
+      break;
     case 'piece':
       st.piecesDone[String(d.piece)] = (st.piecesDone[String(d.piece)] ?? 0) + 1;
+      pieceStep(st, String(d.piece), d.mode === 'trompeta' ? 'trompeta' : 'pistones');
       break;
     case 'rhythm':
       st.rhythmDone[String(d.level)] = (st.rhythmDone[String(d.level)] ?? 0) + 1;
@@ -174,6 +183,12 @@ export function apply(st: State, e: GameEvent): void {
       st.concerts.push({ ts: e.ts, ok: Number(d.ok), total: Number(d.total) });
       break;
   }
+}
+
+function pieceStep(st: State, piece: string, step: PieceStep): void {
+  const done = (st.pieceSteps[piece] ??= []);
+  if (!done.includes(step)) done.push(step);
+  if (piece !== 'escalera') st.lastPiece = piece; // la escalera de pistones no es una partitura
 }
 
 export const getItem = (st: State, key: string): Item => st.items[key] ?? newItem();

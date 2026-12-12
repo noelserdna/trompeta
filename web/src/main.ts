@@ -36,7 +36,7 @@ function askCode(message = ''): void {
   input.addEventListener('keydown', (e) => e.key === 'Enter' && void go());
   show(screen(h('div', { class: 'perfiles' }, cat('saluda', 170), h('h1', {}, 'Trompeta'),
     h('p', { style: 'font-size:22px;font-weight:700;max-width:560px;text-align:center' }, message || 'Pide a un mayor que abra el enlace de la familia, o escribe aquí el código.'),
-    input, button('Entrar', () => void go()))));
+    input, button('Entrar', go))));
 }
 
 async function boot(): Promise<void> {

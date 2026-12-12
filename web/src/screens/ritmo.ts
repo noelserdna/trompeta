@@ -1,7 +1,7 @@
 // Carril de ritmo. Cada patrón se trabaja en cuatro pasos: eco, lectura con sílabas,
 // palmear sin ayuda y dictado ordenando tarjetas. La corrección dice si se adelantó o se atrasó.
-import { h, tap, wait } from '../ui/dom';
-import { button, cat, confetti, screen, show, topBar, confettiBurst } from '../ui/common';
+import { h, pressable, tap, wait } from '../ui/dom';
+import { button, cat, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
 import { renderScore } from '../ui/staff';
 import { parseScore } from '../music/score';
 import { CELLS, RHYTHM_LEVELS, judgeTaps, patternOnsets, patternTokens, type RhythmLevel } from '../music/rhythm';
@@ -18,8 +18,10 @@ export function ritmo(): void {
   const list = h('div', { class: 'lista-scroll' }, ...RHYTHM_LEVELS.map((l, i) => {
     const open = firstOpen === -1 || i <= firstOpen;
     const b = h('button', { class: 'tarjeta fila-pieza' }, h('span', { class: 'icono' }, done[l.id] ? '⭐' : open ? '🥁' : '🔒'), h('div', {}, h('b', {}, l.title), h('span', {}, l.fresh.map((c) => `${CELLS[c].name}: ${CELLS[c].syll}`).join(' · '))));
-    if (!open) b.style.opacity = '0.5';
-    else tap(b, () => nivelRitmo(l));
+    if (!open) {
+      b.style.opacity = '0.5';
+      locked(b, `Primero termina «${RHYTHM_LEVELS[firstOpen].title}»`);
+    } else tap(b, () => nivelRitmo(l));
     return b;
   }));
   show(screen(topBar('Ritmo', () => void inicio(), cat('toca', 60)), list));
@@ -76,10 +78,9 @@ function nivelRitmo(level: RhythmLevel): void {
     area.replaceChildren(msg, pad, startBtn);
     const taps: number[] = [];
     let recording = false;
+    pressable(pad);
     pad.addEventListener('pointerdown', (ev) => {
       ev.preventDefault();
-      pad.classList.add('pulsado');
-      setTimeout(() => pad.classList.remove('pulsado'), 90);
       if (recording) taps.push(audio().currentTime - latency());
     });
     async function run() {
@@ -123,7 +124,10 @@ function nivelRitmo(level: RhythmLevel): void {
     paper.replaceChildren(h('div', { class: 'nombre-nota', style: 'font-size:38px;padding:30px' }, '🔊 ¿Qué suena?'));
     const slots = h('div', { class: 'fichas' });
     const cards = h('div', { class: 'opciones' });
-    const hear = () => playPattern(audio().currentTime + 0.15);
+    const hear = () => {
+      playPattern(audio().currentTime + 0.15);
+      return { ended: wait((4 * beat + 0.15) * 1000) };
+    };
     const paintSlots = () => {
       const filled = chosen.reduce((s, c) => s + CELLS[c].beats, 0);
       slots.replaceChildren(...chosen.map((c) => h('div', { class: 'ficha' }, CELLS[c].syll)), ...(filled < 4 ? [h('div', { class: 'ficha', style: 'opacity:.35' }, `faltan ${4 - filled}`)] : []));

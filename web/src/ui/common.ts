@@ -44,13 +44,53 @@ export const coin = (): HTMLElement => h('span', { class: 'moneda', 'aria-hidden
 /** Monedero: lo que tiene para gastar en el gato. */
 export const purse = (): HTMLElement => h('div', { class: 'monedero', 'aria-label': `${coins(store.state)} monedas` }, coin(), String(coins(store.state)));
 
-export function button(label: string | Node, fn: () => void, cls = ''): HTMLButtonElement {
+/**
+ * Lo que devuelve la acción decide cómo se ve el botón: si es una promesa, gira una rueda y no
+ * admite otro toque hasta que acabe; si es un sonido, se queda encendido mientras suena.
+ */
+export function follow(b: HTMLElement, result: unknown): void {
+  if (result instanceof Promise) {
+    b.classList.add('ocupado');
+    b.setAttribute('aria-busy', 'true');
+    const free = () => {
+      b.classList.remove('ocupado');
+      b.removeAttribute('aria-busy');
+    };
+    result.then(free, free);
+  } else if (result && typeof result === 'object' && 'ended' in result) {
+    const turn = String(Number(b.dataset.turno ?? 0) + 1);
+    b.dataset.turno = turn;
+    b.classList.add('sonando');
+    void (result as { ended: Promise<void> }).ended.then(() => b.dataset.turno === turn && b.classList.remove('sonando'));
+  }
+}
+
+export function button(label: string | Node, fn: () => unknown, cls = ''): HTMLButtonElement {
   const b = h('button', { class: `btn ${cls}` }, label);
   tap(b, () => {
+    if (b.classList.contains('ocupado')) return;
     void unlockAudio();
-    fn();
+    follow(b, fn());
   });
   return b;
+}
+
+/** Aviso breve abajo del todo: «Guardado ✓», «Primero termina Mi»… Se va solo. */
+export function aviso(text: string): void {
+  document.querySelector('.aviso')?.remove();
+  const el = h('div', { class: 'aviso', role: 'status' }, text);
+  document.getElementById('app')!.append(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+/** Algo cerrado con candado: al tocarlo se mueve y dice qué falta para abrirlo. */
+export function locked(el: HTMLElement, why: string): void {
+  tap(el, () => {
+    el.classList.remove('no-abre');
+    void el.offsetWidth; // reinicia la animación si se toca otra vez
+    el.classList.add('no-abre');
+    aviso(why);
+  });
 }
 
 export function roundButton(icon: string, label: string, fn: () => void): HTMLButtonElement {

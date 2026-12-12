@@ -207,13 +207,13 @@ export function sesion(opts: SessionOptions): void {
       const hear = async () => {
         playWritten(midi(wrongNote), 0.8);
         await wait(900);
-        playWritten(midi(n), 1.0);
+        await playWritten(midi(n), 1.0).ended;
       };
       const text = `Casi. Tú dijiste ${given}; esta es ${displayName(n)}.`;
       sayAgain = text;
       say(text);
       sheet('casi', text, `${displayName(n)} vive ${placeWords(q.note)}.`, [
-        button('🔊 Escucha las dos', () => void hear(), 'claro peque'),
+        button('🔊 Escucha las dos', () => ({ ended: hear() }), 'claro peque'),
         button('Otra vez', () => {
           queue[idx] = { ...q, help: true, retry: true };
           render();
@@ -366,7 +366,7 @@ export function sesion(opts: SessionOptions): void {
       if (!alive) return;
       playWritten(midiOf(a), 0.9);
       await wait(1000);
-      if (alive) playWritten(midiOf(b), 1.1);
+      if (alive) await playWritten(midiOf(b), 1.1).ended;
     };
     const answer = (saidUp: boolean) => {
       if (saidUp === up) celebrate(null, next);
@@ -379,7 +379,7 @@ export function sesion(opts: SessionOptions): void {
       h('div', { class: 'manos' },
         cat('escucha', 190),
         prompt('Cierra los ojos y escucha. La segunda nota…'),
-        h('div', { class: 'opciones' }, button('Sube ↗', () => answer(true), 'claro'), button('🔊 Otra vez', () => void play(), 'fantasma'), button('Baja ↘', () => answer(false), 'claro')),
+        h('div', { class: 'opciones' }, button('Sube ↗', () => answer(true), 'claro'), button('🔊 Otra vez', () => ({ ended: play() }), 'fantasma'), button('Baja ↘', () => answer(false), 'claro')),
       ),
     );
     void play(); // después de `prompt`, para que espere a esa frase

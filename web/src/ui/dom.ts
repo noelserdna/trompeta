@@ -28,11 +28,39 @@ export function clear(el: Element): void {
 
 const SCROLLERS = '.mayores, .lista-scroll, .inicio .centro';
 
+const PRESS_MS = 140; // lo mínimo para que se vea, aunque el toque sea muy corto
+
+/**
+ * Se nota que se ha pulsado: el botón se hunde al apoyar el dedo. Si el dedo se desliza (está
+ * moviendo la lista) vuelve a su sitio, porque entonces no va a pasar nada.
+ */
+export function pressable(el: HTMLElement): void {
+  el.classList.add('tocable-ui');
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const t0 = performance.now();
+    el.classList.add('pulsado');
+    const off = (now: boolean) => {
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', cancel);
+      removeEventListener('pointermove', move);
+      setTimeout(() => el.classList.remove('pulsado'), now ? 0 : Math.max(0, PRESS_MS - (performance.now() - t0)));
+    };
+    const up = () => off(false);
+    const cancel = () => off(true);
+    const move = (e: PointerEvent) => Math.hypot(e.clientX - ev.clientX, e.clientY - ev.clientY) > 12 && off(true);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', cancel);
+    addEventListener('pointermove', move);
+  });
+}
+
 /** Respuesta inmediata al dedo: pointerdown en vez de click (sin los 300 ms ni dobles toques). */
 export function tap(el: HTMLElement, fn: (ev: PointerEvent) => void): void {
   // Dentro de una zona que se desplaza con el dedo no se puede actuar al apoyarlo: el mismo gesto
   // que arrastra la pantalla pulsaría el botón. Ahí se espera al toque completo.
   const scrolls = () => !!el.closest(SCROLLERS);
+  pressable(el);
   el.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0 || scrolls()) return;
     ev.preventDefault();
