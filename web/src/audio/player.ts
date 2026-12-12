@@ -18,10 +18,10 @@ export function audio(): AudioContext {
     setPlaybackSession();
     // iPadOS deja el contexto «interrupted» al volver de otra app: se reintenta en cada toque y al volver.
     // Además, Safari solo acepta arrancar el sonido al LEVANTAR el dedo (touchend/click), no al apoyarlo.
-    const wake = () => {
+    const wake = (ev: Event) => {
       void resumeAudio();
-      if (!micOpen) setPlaybackSession();
-      unmuteSafari();
+      // El audio mudo solo puede arrancar al levantar el dedo, y se arranca una única vez.
+      if (ev.type === 'touchend' || ev.type === 'click') unmuteSafari();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') silent?.pause();
@@ -45,7 +45,7 @@ function unmuteSafari(): void {
   if (!/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
   if (!silent) {
     const rate = 8000;
-    const n = rate / 2;
+    const n = rate * 20; // 20 s: un bucle corto reinicia el audio a cada momento
     const wav = new Uint8Array(44 + n).fill(128);
     const v = new DataView(wav.buffer);
     const text = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
@@ -72,7 +72,8 @@ type SessionType = 'playback' | 'play-and-record' | 'auto';
 /** En Safari hace que suene aunque el iPad esté en silencio. En otros navegadores no existe y no pasa nada. */
 export function setPlaybackSession(type: SessionType = 'playback'): void {
   const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
-  if (session) {
+  // Solo si cambia: reasignar el tipo en cada toque reconfigura la sesión y corta la voz a media frase.
+  if (session && session.type !== type) {
     try {
       session.type = type;
     } catch {
