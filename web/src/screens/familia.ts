@@ -20,21 +20,68 @@ const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5
 const CHROMATIC_DOWN = 'Sib4 Lab4 Solb4 Mib4 Reb4'.split(' ');
 const LOW = 'Si3 Sib3 La3 Lab3 Sol3 Fa#3'.split(' ');
 
-/** Puerta sencilla: mantener pulsado. Suficiente para que una niña no entre sin querer. */
+/**
+ * Puerta sencilla: una multiplicación. Suficiente para que una niña pequeña no entre sin querer.
+ * (Antes era mantener pulsado, pero en Safari el toque largo sobre un botón que desaparece dejaba
+ * la pantalla siguiente sin responder al arrastre.)
+ */
 export function familia(): void {
-  const hold = h('button', { class: 'btn', style: 'min-width:320px' }, 'Mantén pulsado 2 segundos');
-  let t = 0;
-  hold.addEventListener('pointerdown', () => {
-    hold.textContent = 'Un poco más…';
-    t = window.setTimeout(() => void panel(), 1600);
-  });
-  const cancel = () => {
-    clearTimeout(t);
-    hold.textContent = 'Mantén pulsado 2 segundos';
-  };
-  hold.addEventListener('pointerup', cancel);
-  hold.addEventListener('pointerleave', cancel);
-  show(screen(topBar('Zona de mayores', () => void inicio()), h('div', { class: 'centro-col' }, h('h1', {}, 'Solo para mayores'), h('p', {}, 'Deberes de la semana, resumen y ajustes.'), hold)), () => clearTimeout(t));
+  const a = 6 + Math.floor(Math.random() * 4);
+  const b = 6 + Math.floor(Math.random() * 4);
+  const right = a * b;
+  const options = [...new Set([right, right + a, right - b, right + 10, right - 7])].sort(() => Math.random() - 0.5).slice(0, 4);
+  if (!options.includes(right)) options[0] = right;
+  options.sort((x, y) => x - y);
+  const msg = h('p', {}, 'Deberes de la semana, resumen y ajustes.');
+  const row = h('div', { class: 'opciones' }, ...options.map((n) => button(String(n), () => {
+    if (n === right) void panel();
+    else familia();
+  }, 'claro')));
+  show(screen(topBar('Zona de mayores', () => void inicio()), h('div', { class: 'centro-col' }, h('h1', {}, 'Solo para mayores'), msg, h('h2', { style: 'font-size:34px' }, `¿Cuánto es ${a} × ${b}?`), row)));
+}
+
+/**
+ * Desplazamiento con el dedo hecho a mano, con inercia. Solo actúa si Safari deja cancelar el gesto
+ * (es decir, si no lo está desplazando él): así la pantalla baja aunque el desplazamiento nativo falle.
+ */
+function dragScroll(el: HTMLElement): void {
+  let y = 0;
+  let moved = false;
+  let v = 0;
+  let last = 0;
+  let raf = 0;
+  el.addEventListener('touchstart', (e) => {
+    cancelAnimationFrame(raf);
+    if (e.touches.length !== 1) return;
+    y = e.touches[0].clientY;
+    moved = false;
+    v = 0;
+    last = performance.now();
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 1 || !e.cancelable) return;
+    const ny = e.touches[0].clientY;
+    const dy = y - ny;
+    if (!moved && Math.abs(dy) < 8) return;
+    moved = true;
+    e.preventDefault();
+    const now = performance.now();
+    v = dy / Math.max(1, now - last);
+    last = now;
+    y = ny;
+    el.scrollTop += dy;
+  }, { passive: false });
+  el.addEventListener('touchend', () => {
+    if (!moved || Math.abs(v) < 0.2) return;
+    let prev = performance.now();
+    const glide = (now: number) => {
+      el.scrollTop += v * (now - prev);
+      prev = now;
+      v *= 0.94;
+      if (Math.abs(v) > 0.03) raf = requestAnimationFrame(glide);
+    };
+    raf = requestAnimationFrame(glide);
+  }, { passive: true });
 }
 
 const weekDays = () => Array.from({ length: 7 }, (_, i) => dayOf(Date.now() - i * 86400000));
@@ -63,6 +110,7 @@ async function panel(): Promise<void> {
   const sum = summary(st);
   const known = st.introduced;
   const body = h('div', { class: 'mayores', style: 'flex:1;min-height:0;padding:4px' });
+  dragScroll(body);
   show(screen(topBar(`Zona de mayores · ${p.nick}`, () => void inicio()), body));
 
   // ── Esta semana ──
@@ -292,6 +340,7 @@ async function hoja(): Promise<void> {
       ),
     ),
   );
+  dragScroll(page);
   const root = screen(h('div', { class: 'no-imprimir' }, topBar('Hoja para escribir', () => void panel())), page);
   show(root);
 }

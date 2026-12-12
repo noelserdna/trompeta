@@ -180,7 +180,10 @@ await page.waitForSelector('.inicio');
 // Zona de mayores
 await press('.barra-sup .btn-redondo[aria-label="Zona de mayores"]');
 await pause(300);
-await page.locator('.centro-col .btn').dispatchEvent('pointerdown');
+{
+  const [x, y] = (await page.locator('.centro-col h2').innerText()).match(/\d+/g).map(Number);
+  await press(`.centro-col .btn:text-is("${x * y}")`);
+}
 await page.waitForSelector('.mayores', { timeout: 6000 });
 await pause(500);
 await snap('mayores');

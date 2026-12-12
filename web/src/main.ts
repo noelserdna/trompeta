@@ -13,6 +13,17 @@ captureCodeFromUrl();
 for (const type of ['pointerdown', 'touchend', 'click']) window.addEventListener(type, () => void unlockAudio(), { once: true, capture: true });
 // Sin zoom por pellizco ni menú contextual: los dedos son para jugar.
 document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('gesturechange', (e) => e.preventDefault());
+document.addEventListener('touchmove', (e) => e.touches.length > 1 && e.cancelable && e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault());
+// Si aun así la página queda ampliada, se devuelve a su tamaño al levantar los dedos.
+const viewportMeta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+const viewportContent = viewportMeta?.content ?? '';
+window.visualViewport?.addEventListener('resize', () => {
+  if (!viewportMeta || (window.visualViewport?.scale ?? 1) < 1.02) return;
+  viewportMeta.content = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1';
+  requestAnimationFrame(() => (viewportMeta.content = viewportContent));
+});
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function askCode(message = ''): void {
