@@ -56,7 +56,7 @@ function grow(px, W, H, times) {
 }
 
 for (const pose of POSES) {
-  let near = null; // dónde está la trompeta sin disfraz: con el de abeja también hay amarillo en el traje
+  let near = null; // dónde está la trompeta en el dibujo anterior: el traje de abeja también es amarillo
   for (const suit of SUITS) {
     const file = join(dir, `${pose}${suit}.png`);
     if (!existsSync(file)) continue;
@@ -78,12 +78,12 @@ for (const pose of POSES) {
     await save(d, `${pose}${suit}`);
     if (pose === 'cara' || pose === 'come') { console.log(pose + suit); continue; }
 
-    const parts = goldParts(d, W, H, suit ? near : null);
+    const parts = goldParts(d, W, H, suit === '-abejita' ? near : null);
     const main = parts[0];
     const zone = grow(main.px, W, H, 26);
     // Con la trompeta van los trozos sueltos que la tocan (los que separan los dedos), no la estrella.
     const horn = parts.filter((p) => p === main || (zone[p.px[0]] && (p.px.length < 500 || suit))).flatMap((p) => p.px);
-    if (!suit) near = grow(horn, W, H, 7);
+    near = grow(horn, W, H, 7);
     for (const [color, ramp] of Object.entries(COLORS)) {
       const o = Buffer.from(d);
       for (const i of horn) {

@@ -19,14 +19,14 @@ export function show(screen: HTMLElement, onLeave?: () => void): void {
   root.append(screen);
 }
 
-/** Posturas dibujadas con disfraz. En las demás, con disfraz puesto, sale la de saludar. */
-const DRESSED: Record<string, Pose[]> = { esmoquin: ['saluda'], abejita: ['saluda'] };
+/** Posturas dibujadas con los disfraces. En las demás, con disfraz puesto, sale la de saludar. */
+const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'animo', 'duerme', 'come'];
 
-/** Dibujo del gato con el disfraz y la trompeta que lleva puestos. Para dormir se quita el disfraz. */
+/** Dibujo del gato con el disfraz y la trompeta que lleva puestos. */
 export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn): string {
   let file: string = pose;
-  if (suit && DRESSED[suit] && pose !== 'duerme' && pose !== 'cara') file = `${DRESSED[suit].includes(pose) ? pose : 'saluda'}-${suit}`;
-  return `/gato/${file}${horn && pose !== 'cara' && file !== 'come' ? `.${horn}` : ''}.webp`;
+  if (suit && pose !== 'cara') file = `${DRESSED.includes(pose) ? pose : 'saluda'}-${suit}`;
+  return `/gato/${file}${horn && pose !== 'cara' && !file.startsWith('come') ? `.${horn}` : ''}.webp`;
 }
 
 export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
