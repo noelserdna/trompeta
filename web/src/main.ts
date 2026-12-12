@@ -3,9 +3,10 @@ import { api, captureCodeFromUrl, familyCode, setFamilyCode } from './api';
 import { h } from './ui/dom';
 import { button, cat, screen, show } from './ui/common';
 import { store } from './store';
-import { audio, takeTrail, unlockAudio } from './audio/player';
+import { audio, soundChosen, soundMode, takeTrail, unlockAudio } from './audio/player';
 import { perfiles } from './screens/perfiles';
 import { inicio } from './screens/inicio';
+import { sonido } from './screens/sonido';
 
 captureCodeFromUrl();
 
@@ -47,6 +48,12 @@ async function boot(): Promise<void> {
     if ((err as { status?: number }).status === 429) return askCode('Demasiados intentos. Espera un minuto.');
     // Sin conexión: se sigue con lo guardado en el dispositivo.
   }
+  // En iPad y iPhone, la primera vez se elige la vía por la que de verdad se oyen las notas.
+  if (!soundChosen() && 'ongesturestart' in window && navigator.maxTouchPoints > 1) return sonido(() => void enter());
+  return enter();
+}
+
+async function enter(): Promise<void> {
   const last = store.lastProfileId();
   const cached = store.cachedProfiles().find((p) => p.id === last);
   if (cached) {
@@ -67,7 +74,7 @@ setInterval(() => {
   const log = takeTrail();
   if (log.length < 4) return;
   trailSends++;
-  void api('/diag', { method: 'POST', body: JSON.stringify({ kind: 'traza', v: 5, log }) }).catch(() => undefined);
+  void api('/diag', { method: 'POST', body: JSON.stringify({ kind: 'traza', v: 6, mode: soundMode(), log }) }).catch(() => undefined);
 }, 25000);
 
 const DIAG = 'trompeta.diag.v5';

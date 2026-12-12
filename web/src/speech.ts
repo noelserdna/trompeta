@@ -1,5 +1,5 @@
 // La voz del gato: lee las instrucciones para que Laura no dependa de leer texto.
-import { trace } from './audio/player';
+import { soundMode, trace } from './audio/player';
 let voice: SpeechSynthesisVoice | null = null;
 let enabled = localStorage.getItem('trompeta.voz') !== 'no';
 
@@ -36,7 +36,8 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     unlocked = true;
     const text = pending;
     pending = '';
-    if (text) say(text);
+    // Con notas por fichero, el desbloqueo de los <audio> ocurre en este mismo toque y cortaría la frase.
+    if (text) setTimeout(() => say(text), soundMode() === 'fichero' ? 350 : 0);
     else {
       try {
         const u = new SpeechSynthesisUtterance(' ');

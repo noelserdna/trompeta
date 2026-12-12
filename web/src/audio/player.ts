@@ -1,5 +1,6 @@
 // Sonido: muestras reales de trompeta (VSCO 2 CE, CC0) transpuestas con playbackRate, y síntesis de reserva.
 import { frequency, soundingMidi } from '../music/notes';
+import { playFile, renderSample, renderTones, unlockFiles } from './fichero';
 
 const SAMPLE_MIDIS = [53, 57, 60, 63, 67, 70, 74, 77, 81, 84]; // MIDI REAL de cada muestra
 
@@ -23,9 +24,27 @@ export function audio(): AudioContext {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'hidden') void resumeAudio();
     });
+    for (const type of ['touchend', 'click']) window.addEventListener(type, () => mode === 'fichero' && unlockFiles(), { capture: true, passive: true });
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, wake, { capture: true, passive: true });
   }
   return ctx;
+}
+
+/** Vía por la que suenan las notas. Se elige en la prueba de sonido y se recuerda en el dispositivo. */
+export type SoundMode = 'fichero' | 'playback' | 'auto' | 'ambient';
+const MODE_KEY = 'trompeta.sonido';
+const MODES: SoundMode[] = ['fichero', 'playback', 'auto', 'ambient'];
+const savedMode = localStorage.getItem(MODE_KEY) as SoundMode | null;
+let mode: SoundMode = savedMode && MODES.includes(savedMode) ? savedMode : 'ambient';
+export const soundMode = () => mode;
+export const soundChosen = () => localStorage.getItem(MODE_KEY) !== null;
+/** Llamar dentro de un toque completo (click). */
+export function setSoundMode(next: SoundMode, remember: boolean): void {
+  mode = next;
+  if (remember) localStorage.setItem(MODE_KEY, next);
+  audio();
+  if (!micOpen) setPlaybackSession();
+  if (next === 'fichero') unlockFiles();
 }
 
 let micOpen = false;
@@ -40,17 +59,13 @@ const started = Date.now();
 export function trace(msg: string): void {
   if (trail.length >= 200) return;
   const ses = (navigator as unknown as { audioSession?: { type: string; state?: string } }).audioSession;
-  trail.push(`${((Date.now() - started) / 1000).toFixed(1)} ${msg} | ctx=${ctx?.state ?? '-'} ses=${ses?.type ?? '-'}/${ses?.state ?? '-'}`);
+  trail.push(`${((Date.now() - started) / 1000).toFixed(1)} ${msg} | ${mode} ctx=${ctx?.state ?? '-'}@${ctx?.currentTime.toFixed(1) ?? '-'} ses=${ses?.type ?? '-'}/${ses?.state ?? '-'}`);
 }
 export const takeTrail = (): string[] => trail.splice(0, trail.length);
 
 type SessionType = 'ambient' | 'playback' | 'play-and-record' | 'auto';
-/**
- * Tipo de sesión de audio de Safari. Se usa «ambient»: es el único en el que la voz del gato
- * (que la pone el sistema) y las notas (Web Audio) pueden sonar sin interrumpirse entre sí. Con
- * «playback» la voz dejaba mudas las notas. A cambio, respeta el modo silencio del iPad.
- */
-export function setPlaybackSession(type: SessionType = 'ambient'): void {
+/** Tipo de sesión de audio de Safari. Sin argumento, el que corresponde a la vía de sonido elegida. */
+export function setPlaybackSession(type: SessionType = mode === 'fichero' ? 'auto' : mode): void {
   const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
   // Solo si cambia: reasignar el tipo en cada toque reconfigura la sesión y corta la voz a media frase.
   if (session && session.type !== type) {
@@ -99,16 +114,27 @@ export interface Playing {
   ended: Promise<void>;
 }
 
+const delayUntil = (when: number) => (when ? Math.max(0, (when - audio().currentTime) * 1000) : 0);
+
 /** Toca una nota por su MIDI REAL. */
 export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1): Playing {
   const c = audio();
   trace(`nota ${midiReal} muestras=${buffers.size}`);
   // Tras hablar el gato o volver de otra app, iPadOS puede dejar el contexto interrumpido.
   if (c.state !== 'running') void c.resume().catch(() => undefined);
+  const nearest = SAMPLE_MIDIS.filter((m) => buffers.has(m)).sort((a, b) => Math.abs(a - midiReal) - Math.abs(b - midiReal))[0];
+  if (mode === 'fichero') {
+    const sampled = nearest !== undefined && Math.abs(nearest - midiReal) <= 3;
+    return playFile(
+      `${sampled ? 'm' : 's'}${midiReal}:${seconds.toFixed(2)}:${gain}`,
+      () => (sampled ? renderSample(buffers.get(nearest)!, Math.pow(2, (midiReal - nearest) / 12), seconds, gain * 0.9) : renderTones([{ hz: frequency(midiReal), at: 0, dur: seconds, gain: 0.5 * gain }])),
+      delayUntil(when),
+      (e) => trace(`fichero error ${e}`),
+    );
+  }
   const t0 = Math.max(c.currentTime, when || c.currentTime) + 0.01;
   const env = c.createGain();
   env.connect(master!);
-  const nearest = SAMPLE_MIDIS.filter((m) => buffers.has(m)).sort((a, b) => Math.abs(a - midiReal) - Math.abs(b - midiReal))[0];
   let node: AudioScheduledSourceNode;
   if (nearest !== undefined && Math.abs(nearest - midiReal) <= 3) {
     const src = c.createBufferSource();
@@ -162,6 +188,10 @@ export function playWritten(midiWritten: number, seconds = 1.1, when = 0): Playi
 /** Clic de metrónomo. */
 export function click(when = 0, accent = false): void {
   const c = audio();
+  if (mode === 'fichero') {
+    playFile(`clic${accent}`, () => renderTones([{ hz: accent ? 1500 : 1000, at: 0, dur: 0.06, gain: 0.35 }]), delayUntil(when), () => undefined);
+    return;
+  }
   const t0 = Math.max(c.currentTime, when) + 0.005;
   const osc = c.createOscillator();
   const g = c.createGain();
@@ -177,6 +207,10 @@ export function click(when = 0, accent = false): void {
 export function chime(kind: 'ok' | 'soft' | 'win'): void {
   const c = audio();
   const notes = kind === 'ok' ? [76, 83] : kind === 'win' ? [72, 76, 79, 84] : [64];
+  if (mode === 'fichero') {
+    playFile(`aviso${kind}`, () => renderTones(notes.map((m, i) => ({ hz: frequency(m), at: i * 0.09, dur: 0.5, gain: kind === 'soft' ? 0.1 : 0.16 }))), 0, () => undefined);
+    return;
+  }
   notes.forEach((m, i) => {
     const t0 = c.currentTime + 0.01 + i * 0.09;
     const osc = c.createOscillator();

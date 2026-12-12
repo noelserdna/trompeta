@@ -14,6 +14,7 @@ import { midi, parseNote } from '../music/notes';
 import { a4, setA4 } from '../audio/listen';
 import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
+import { sonido } from './sonido';
 import { perfiles } from './perfiles';
 
 const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
@@ -238,6 +239,7 @@ async function panel(): Promise<void> {
         setA4(a4() === 440 ? 442 : 440);
         void panel();
       }, 'claro peque'),
+      button('Prueba de sonido', () => sonido(() => void inicio()), 'claro peque'),
       button('Prueba del iPad', () => (location.href = '/prueba'), 'claro peque'),
     ),
     h('p', { style: 'margin-top:12px' }, 'Para usar la app en otro dispositivo, abre allí este enlace una vez (lleva el código de familia; no lo compartas fuera de casa):'),
