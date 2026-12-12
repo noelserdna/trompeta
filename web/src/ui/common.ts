@@ -2,8 +2,10 @@
 import { h, tap, clear } from './dom';
 import { say, hush } from '../speech';
 import { unlockAudio } from '../audio/player';
+import { store } from '../store';
+import { coins } from '../state';
 
-export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara';
+export type Pose = 'guia' | 'toca' | 'celebra' | 'animo' | 'escucha' | 'senala' | 'duerme' | 'saluda' | 'cara' | 'come';
 
 let cleanup: (() => void) | null = null;
 
@@ -17,9 +19,28 @@ export function show(screen: HTMLElement, onLeave?: () => void): void {
   root.append(screen);
 }
 
-export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
-  return h('img', { class: `gato ${cls}`, src: `/gato/${pose}.webp`, width: size, height: size, alt: '', draggable: 'false' });
+/** Posturas dibujadas con disfraz. En las demás, con disfraz puesto, sale la de saludar. */
+const DRESSED: Record<string, Pose[]> = { esmoquin: ['saluda'], abejita: ['saluda'] };
+
+/** Dibujo del gato con el disfraz y la trompeta que lleva puestos. Para dormir se quita el disfraz. */
+export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn): string {
+  let file: string = pose;
+  if (suit && DRESSED[suit] && pose !== 'duerme' && pose !== 'cara') file = `${DRESSED[suit].includes(pose) ? pose : 'saluda'}-${suit}`;
+  return `/gato/${file}${horn && pose !== 'cara' && file !== 'come' ? `.${horn}` : ''}.webp`;
 }
+
+export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
+  const img = h('img', { class: `gato ${cls}`, src: catSrc(pose), width: size, height: size, alt: '', draggable: 'false' });
+  // Sin conexión puede faltar alguna combinación: se enseña el gato de siempre.
+  img.addEventListener('error', () => (img.src = `/gato/${pose}.webp`), { once: true });
+  return img;
+}
+
+/** Moneda dorada dibujada (el emoji de Apple es gris y parece una luna). */
+export const coin = (): HTMLElement => h('span', { class: 'moneda', 'aria-hidden': 'true' }, '★');
+
+/** Monedero: lo que tiene para gastar en el gato. */
+export const purse = (): HTMLElement => h('div', { class: 'monedero', 'aria-label': `${coins(store.state)} monedas` }, coin(), String(coins(store.state)));
 
 export function button(label: string | Node, fn: () => void, cls = ''): HTMLButtonElement {
   const b = h('button', { class: `btn ${cls}` }, label);

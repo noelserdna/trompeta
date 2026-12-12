@@ -123,6 +123,7 @@ class Store {
 
   leave(): void {
     this.profile = null;
+    this.state = emptyState(); // el gato del siguiente jugador no lleva la ropa del anterior
     localStorage.removeItem(K.current);
   }
 

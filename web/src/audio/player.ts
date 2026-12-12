@@ -225,3 +225,34 @@ export function chime(kind: 'ok' | 'soft' | 'win'): void {
     osc.stop(t0 + 0.5);
   });
 }
+
+/** Ronroneo: aire grave que late unas 25 veces por segundo, subiendo y bajando como la respiración. */
+export function purr(): void {
+  const rate = 24000;
+  const render = () => {
+    const out = new Float32Array(rate * 1.6);
+    let low = 0;
+    let band = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / rate;
+      const noise = Math.random() * 2 - 1;
+      low += 0.09 * (noise - low); // deja pasar hasta ~350 Hz, lo que un altavoz pequeño puede dar
+      band += 0.02 * (low - band);
+      const beat = Math.pow(0.5 + 0.5 * Math.sin(2 * Math.PI * 25 * t), 2);
+      out[i] = (low - band) * beat * Math.sin((Math.PI * t) / 1.6) * 2.6;
+    }
+    return out;
+  };
+  if (mode === 'fichero') {
+    playFile('ronroneo', render, 0, () => undefined);
+    return;
+  }
+  const c = audio();
+  const data = render();
+  const buf = c.createBuffer(1, data.length, rate);
+  buf.getChannelData(0).set(data);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.connect(master!);
+  src.start();
+}

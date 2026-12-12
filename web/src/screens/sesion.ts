@@ -1,6 +1,6 @@
 // Una sesión de juego: 10–12 preguntas cortas, error que enseña, y al final «ahora tócalo».
 import { h, tap, wait } from '../ui/dom';
-import { button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst } from '../ui/common';
+import { button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst, coin } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { nameKeyboard } from '../games/keyboard';
@@ -8,7 +8,7 @@ import { tocar } from '../games/tocar';
 import { fullName, midiOf, nameOf, noteOf, placeWords, spokenFull, teacherLabel, valvesTag, valvesText } from '../games/words';
 import { buildSession, easyQuestion, type Question, type Target } from '../engine';
 import { store, uid } from '../store';
-import { dayOf, levelDone } from '../state';
+import { dayOf, levelDone, rewardNow } from '../state';
 import { playable, type Skill } from '../music/curriculum';
 import { displayName, fromMidi, LETTER_NAMES, midi, note as mkNote, parseNote, noteId, staffStep, type Accidental, type Note } from '../music/notes';
 import { sameValveNotes, sameValves, soundingWith, valvesFor, valvesLabel, type Valves } from '../music/fingerings';
@@ -62,9 +62,11 @@ export function sesion(opts: SessionOptions): void {
   const withAcc = (q?: string) => [...known(), ...(q ? [q] : [])].some((n) => parseNote(n).acc !== 0);
 
   let sessionLogged = false;
+  let won = 0; // monedas ganadas en esta sesión, para enseñarlas al despedirse
   function finishEvents() {
     if (sessionLogged || idx === 0) return;
     sessionLogged = true;
+    won += rewardNow(store.state, 'session');
     store.emit('session', { sid, title: opts.title, level: opts.level?.id ?? null, n: idx, secs: Math.round((Date.now() - started) / 1000) });
   }
 
@@ -471,6 +473,7 @@ export function sesion(opts: SessionOptions): void {
 
   function play(toPlay: string[]) {
     const game = tocar(toPlay, known(), (r) => {
+      won += rewardNow(store.state, 'played');
       store.emit('played', { ...r, sid });
       current = {};
       goodbye(true);
@@ -490,7 +493,8 @@ export function sesion(opts: SessionOptions): void {
         cat(tired ? 'duerme' : 'saluda', 220),
         h('h1', {}, tired ? 'Ya está por hoy' : text),
         h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? 'Eso es lo que más enseña: la trompeta en las manos.' : 'La próxima vez, con la trompeta.'),
-        h('div', { class: 'opciones' }, button('Terminar', opts.onExit), tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
+        won ? h('div', { class: 'premio' }, `+${won} `, coin(), h('small', {}, 'para tu gato')) : null,
+        h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),
     );
     void store.flush();

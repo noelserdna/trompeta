@@ -1,6 +1,7 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { cat, roundButton, screen, show } from '../ui/common';
+import { cat, roundButton, screen, show, purse } from '../ui/common';
+import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
 import { currentLevel, dayOf, dueItems, levelDone, levelOpen, levelProgress } from '../state';
@@ -89,6 +90,14 @@ export async function inicio(): Promise<void> {
   const main = h('button', { class: 'btn', style: 'font-size:32px;min-height:88px' }, `▶ ${st.sessions === 0 ? 'Empezar' : 'Seguir'}`);
   tap(main, go(() => void openLevel(cur)));
 
+  const sleeping = today >= 2;
+  const pic = cat(sleeping ? 'duerme' : 'saluda', 300);
+  const moon = h('div', { class: 'luna' }, pic);
+  // Dormido se le acaricia; despierto, al tocarlo se va a su casa.
+  if (sleeping) caricias(moon, pic);
+  else pic.classList.add('tocable');
+  if (!sleeping) tap(pic, go(() => gato()));
+
   const root = screen(
     h('div', { class: 'barra-sup' },
       (() => {
@@ -100,14 +109,16 @@ export async function inicio(): Promise<void> {
         return b;
       })(),
       h('div', { class: 'hueco' }),
+      purse(),
       roundButton('👪', 'Zona de mayores', () => familia()),
     ),
     h('div', { class: 'inicio' },
-      h('div', { class: 'lado' }, bubble, h('div', { class: 'luna' }, cat(today >= 2 ? 'duerme' : 'saluda', 300)), main),
+      h('div', { class: 'lado' }, bubble, moon, main),
       h('div', { class: 'centro' },
         hwSlot,
         h('div', { class: 'atajos' },
           shortcut('🔁', due ? `Repaso (${due})` : 'Repaso', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })),
+          shortcut('💚', 'Mi gato', () => gato()),
           shortcut('📒', 'Mi cuaderno', () => void cuaderno()),
           shortcut('🥁', 'Ritmo', () => ritmo()),
           shortcut('🎺', 'Toco libre', () => void import('./libre').then((m) => m.libre())),

@@ -6,7 +6,7 @@ export interface GameEvent {
   id: string;
   profile: string;
   ts: number;
-  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'sheet' | 'concert' | 'rhythm';
+  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
   data: Record<string, unknown>;
 }
 
@@ -34,8 +34,35 @@ export interface State {
   rhythmDone: Record<string, number>;
   sheets: { ts: number; ok: number; total: number; piece: string }[];
   concerts: { ts: number; ok: number; total: number }[];
+  earned: number; // monedas ganadas practicando
+  spent: number; // monedas gastadas en el gato
+  paidByDay: Record<string, number>; // «día|tipo» → veces que ya ha dado monedas
+  owned: string[]; // disfraces y trompetas comprados
+  suit: string; // disfraz puesto ('' = ninguno)
+  horn: string; // color de la trompeta ('' = dorada)
+  fedByDay: Record<string, number>;
   lastTs: number;
 }
+
+/**
+ * Monedas por practicar. Lo que más da es tocar la trompeta de verdad. No dependen de los aciertos
+ * (equivocarse no cuesta nada) y cada actividad paga un máximo de veces al día, para no premiar el
+ * atracón de pantalla.
+ */
+export const REWARDS: Partial<Record<GameEvent['type'], { coins: number; perDay: number }>> = {
+  session: { coins: 5, perDay: 3 },
+  played: { coins: 10, perDay: 3 },
+  piece: { coins: 5, perDay: 3 },
+  rhythm: { coins: 5, perDay: 2 },
+  sheet: { coins: 10, perDay: 1 },
+  concert: { coins: 20, perDay: 1 },
+};
+export const coins = (st: State): number => Math.max(0, st.earned - st.spent);
+/** Monedas que daría ahora mismo una actividad. */
+export const rewardNow = (st: State, type: GameEvent['type']): number => {
+  const r = REWARDS[type];
+  return r && (st.paidByDay[`${dayOf(Date.now())}|${type}`] ?? 0) < r.perDay ? r.coins : 0;
+};
 
 /** Sesiones que tarda en volver una nota según su caja: misma sesión → 1 → 2 → 4 → 8. */
 export const INTERVALS = [0, 1, 2, 4, 8, 8];
@@ -47,7 +74,7 @@ export const dayOf = (ts: number) => {
 };
 
 export function emptyState(): State {
-  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, rhythmDone: {}, sheets: [], concerts: [], lastTs: 0 };
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, rhythmDone: {}, sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
 }
 
 const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
@@ -63,7 +90,32 @@ export function derive(events: GameEvent[]): State {
 export function apply(st: State, e: GameEvent): void {
   const d = e.data;
   st.lastTs = Math.max(st.lastTs, e.ts);
+  const reward = REWARDS[e.type];
+  if (reward) {
+    const key = `${dayOf(e.ts)}|${e.type}`;
+    const times = st.paidByDay[key] ?? 0;
+    if (times < reward.perDay) st.earned += reward.coins;
+    st.paidByDay[key] = times + 1;
+  }
   switch (e.type) {
+    case 'buy': {
+      const id = String(d.id);
+      if (!st.owned.includes(id)) {
+        st.owned.push(id);
+        st.spent += Number(d.price) || 0;
+      }
+      break;
+    }
+    case 'wear':
+      if (d.slot === 'suit') st.suit = String(d.id ?? '');
+      else if (d.slot === 'horn') st.horn = String(d.id ?? '');
+      break;
+    case 'feed': {
+      st.spent += Number(d.price) || 0;
+      const day = dayOf(e.ts);
+      st.fedByDay[day] = (st.fedByDay[day] ?? 0) + 1;
+      break;
+    }
     case 'intro': {
       const note = String(d.note);
       if (!st.introduced.includes(note)) st.introduced.push(note);

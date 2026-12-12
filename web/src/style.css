@@ -1028,3 +1028,208 @@ p {
   gap: 14px;
   width: 100%;
 }
+
+/* Casa del gato */
+.monedero {
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 24px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+.premio {
+  font-size: 44px;
+  font-weight: 900;
+  color: #ffd166;
+}
+.premio small {
+  display: block;
+  font-size: 18px;
+  color: var(--crema);
+}
+.atajos {
+  grid-template-columns: repeat(5, 1fr);
+}
+.casa {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 42%) 1fr;
+  gap: 24px;
+}
+.casa .lado,
+.casa .derecha {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.casa .escenario {
+  flex: 1;
+  min-height: 0;
+}
+.casa .escenario img {
+  height: 100%;
+  max-width: 100%;
+  max-height: 440px;
+  object-fit: contain;
+}
+.luna {
+  position: relative;
+}
+.mimos img,
+.gato.tocable {
+  pointer-events: auto;
+}
+.moneda {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 0.3em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9a3, #ffc53d 60%, #e79a17);
+  box-shadow: inset 0 0 0 0.08em #d98a0b;
+  color: #b86e00;
+  font-size: 0.95em;
+  line-height: 1;
+  vertical-align: -0.15em;
+}
+.casa .escenario::before {
+  width: min(82%, 400px);
+}
+.mimos img {
+  touch-action: none;
+  cursor: grab;
+}
+.gustito {
+  animation: gustito 0.5s ease-in-out infinite alternate;
+}
+@keyframes gustito {
+  to {
+    transform: scale(1.03, 0.97) rotate(-1deg);
+  }
+}
+.mastica {
+  animation: mastica 0.26s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+}
+@keyframes mastica {
+  to {
+    transform: scale(1.04, 0.95);
+  }
+}
+.corazon {
+  position: absolute;
+  font-size: 34px;
+  pointer-events: none;
+  z-index: 5;
+  animation: corazon 1.3s ease-out forwards;
+}
+@keyframes corazon {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+  }
+  to {
+    transform: translate(-50%, -170px) scale(1.2);
+    opacity: 0;
+  }
+}
+.pestanas {
+  display: flex;
+  gap: 10px;
+  flex: none;
+}
+.pestana {
+  flex: 1;
+  min-height: 60px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 20px;
+  font-weight: 800;
+}
+.pestana.sel {
+  background: #ffd166;
+  color: var(--tinta);
+}
+.estante {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+  gap: 14px;
+  align-content: start;
+}
+.estante.vacio {
+  display: block;
+  padding: 40px 20px;
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  opacity: 0.8;
+}
+.cosa {
+  min-height: 150px;
+  padding: 10px;
+  border-radius: 24px;
+  background: var(--crema);
+  color: var(--tinta);
+  font-size: 19px;
+  font-weight: 800;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.28);
+}
+.cosa img {
+  height: 104px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.cosa .icono {
+  font-size: 58px;
+  line-height: 1.1;
+}
+.cosa small {
+  font-size: 16px;
+  color: var(--tinta-suave);
+}
+.cosa.cara {
+  opacity: 0.55;
+}
+.cosa.puesta {
+  background: #9ce8c2;
+}
+.cosa.comida {
+  touch-action: none;
+}
+.cosa.cogida .icono {
+  opacity: 0.25;
+}
+.bocado {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 92px;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 20;
+}
+.bocadillo .opciones {
+  margin-top: 10px;
+  justify-content: flex-start;
+}
+@media (orientation: portrait) {
+  .atajos {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .casa .escenario::before {
+    width: min(60%, 400px);
+  }
+  .casa {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+}

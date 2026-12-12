@@ -1,0 +1,223 @@
+// La casa del gato: gastar lo ganado practicando. Darle de comer arrastrando la comida hasta él,
+// ponerle disfraces, cambiarle la trompeta y acariciarlo dormido.
+// Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
+import { h, tap } from '../ui/dom';
+import { button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { coins, dayOf } from '../state';
+import { store } from '../store';
+import { say } from '../speech';
+import { purr } from '../audio/player';
+import { inicio } from './inicio';
+
+
+interface Food { id: string; icon: string; name: string; price: number; yum: string }
+export const FOODS: Food[] = [
+  { id: 'pienso', icon: '🥣', name: 'Pienso', price: 0, yum: '¡Ñam! Crujiente.' },
+  { id: 'leche', icon: '🥛', name: 'Leche', price: 2, yum: '¡Qué fresquita!' },
+  { id: 'pescado', icon: '🐟', name: 'Pescado', price: 3, yum: '¡Pescado! Mi favorito.' },
+  { id: 'gamba', icon: '🍤', name: 'Gamba', price: 4, yum: '¡Ñam, ñam! Gambita.' },
+  { id: 'pollo', icon: '🍗', name: 'Pollo', price: 4, yum: '¡Qué rico el pollo!' },
+  { id: 'sushi', icon: '🍣', name: 'Sushi', price: 5, yum: '¡Soy un gato muy fino!' },
+  { id: 'helado', icon: '🍦', name: 'Helado', price: 6, yum: '¡Brrr! ¡Qué frío y qué rico!' },
+  { id: 'tarta', icon: '🍰', name: 'Tarta', price: 8, yum: '¡Una fiesta en mi barriga!' },
+];
+interface Thing { id: string; name: string; price: number }
+export const SUITS: Thing[] = [{ id: 'esmoquin', name: 'Esmoquin', price: 60 }, { id: 'abejita', name: 'Abejita', price: 60 }];
+export const HORNS: Thing[] = [
+  { id: 'negra', name: 'Negra', price: 40 },
+  { id: 'plata', name: 'Plata', price: 40 },
+  { id: 'azul', name: 'Azul', price: 40 },
+  { id: 'rosa', name: 'Rosa', price: 40 },
+  { id: 'roja', name: 'Roja', price: 40 },
+  { id: 'arcoiris', name: 'Arcoíris', price: 100 },
+];
+const FULL = 6; // comidas al día: después, tripa llena hasta mañana
+
+function heart(box: HTMLElement, x: number, y: number, icon = '💚'): void {
+  const el = h('span', { class: 'corazon' }, icon);
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  box.append(el);
+  setTimeout(() => el.remove(), 1300);
+}
+
+/** Acariciar al gato dormido: al pasar el dedo salen corazones y ronronea. */
+export function caricias(box: HTMLElement, img: HTMLElement): void {
+  box.classList.add('mimos');
+  let run = 0;
+  let last: { x: number; y: number } | null = null;
+  let lastPurr = 0;
+  const at = (ev: PointerEvent) => {
+    const r = box.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  };
+  const pet = (p: { x: number; y: number }) => {
+    heart(box, p.x, p.y, Math.random() < 0.25 ? '💤' : '💚');
+    img.classList.add('gustito');
+    if (performance.now() - lastPurr > 1500) {
+      lastPurr = performance.now();
+      purr();
+    }
+  };
+  img.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    img.setPointerCapture(ev.pointerId);
+    last = at(ev);
+    run = 0;
+    pet(last);
+  });
+  img.addEventListener('pointermove', (ev) => {
+    if (!last) return;
+    const p = at(ev);
+    run += Math.hypot(p.x - last.x, p.y - last.y);
+    last = p;
+    if (run > 45) {
+      run = 0;
+      pet(p);
+    }
+  });
+  const end = () => {
+    last = null;
+    setTimeout(() => img.classList.remove('gustito'), 500);
+  };
+  img.addEventListener('pointerup', end);
+  img.addEventListener('pointercancel', end);
+}
+
+type Tab = 'comida' | 'disfraces' | 'trompetas';
+
+export function gato(tab: Tab = 'comida', asleep = false): void {
+  const st = store.state;
+  const pic = cat(asleep ? 'duerme' : 'saluda', 420);
+  const stage = h('div', { class: 'luna escenario' }, pic);
+  const note = h('div', { class: 'bocadillo' }, asleep ? 'Shhh… está dormido.' : '¡Miau! ¿Qué hacemos?', h('small', {}, asleep ? 'Acarícialo con el dedo.' : 'Las monedas se ganan practicando y, sobre todo, tocando.'));
+  const tell = (text: string, small = '') => {
+    note.replaceChildren(text, h('small', {}, small));
+    say(text);
+  };
+  const face = (pose: Pose) => (pic.src = catSrc(pose));
+  if (asleep) caricias(stage, pic);
+
+  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['disfraces', '👗 Disfraces'], ['trompetas', '🎺 Trompetas']] as [Tab, string][]).map(([id, label]) => {
+    const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, label);
+    tap(b, () => gato(id));
+    return b;
+  }));
+  const money = purse();
+  const panel = h('div', { class: 'estante' });
+
+  // ───────── Comida ─────────
+  let busy = false;
+  function eat(f: Food): void {
+    if (busy) return;
+    const day = dayOf(Date.now());
+    face('saluda');
+    if ((store.state.fedByDay[day] ?? 0) >= FULL) return tell('¡Uf, tripa llena!', 'Mañana tendré hambre otra vez.');
+    if (coins(store.state) < f.price) return tell('Aún no llega.', `Faltan ${f.price - coins(store.state)} monedas: se ganan practicando.`);
+    busy = true;
+    face('come');
+    store.emit('feed', { id: f.id, price: f.price });
+    money.replaceChildren(coin(), String(coins(store.state)));
+    pic.classList.add('mastica');
+    tell(f.yum);
+    const r = stage.getBoundingClientRect();
+    for (let i = 0; i < 5; i++) setTimeout(() => heart(stage, r.width * (0.3 + Math.random() * 0.4), r.height * (0.2 + Math.random() * 0.3)), i * 130);
+    setTimeout(() => {
+      pic.classList.remove('mastica');
+      face('saluda');
+      busy = false;
+    }, 1300);
+  }
+  function foodItem(f: Food): HTMLElement {
+    const el = h('button', { class: `cosa comida${coins(st) < f.price ? ' cara' : ''}`, 'aria-label': `${f.name}, ${f.price} monedas` }, h('span', { class: 'icono' }, f.icon), f.name, f.price ? h('small', {}, coin(), String(f.price)) : h('small', {}, 'gratis'));
+    let ghost: HTMLElement | null = null;
+    let from = { x: 0, y: 0 };
+    let dragged = false;
+    const place = (x: number, y: number) => ghost && (ghost.style.transform = `translate(${x}px, ${y}px) translate(-50%, -60%)`);
+    const drop = (ev: PointerEvent, cancelled: boolean) => {
+      if (!ghost) return;
+      const g = ghost;
+      ghost = null;
+      el.classList.remove('cogida');
+      const r = pic.getBoundingClientRect();
+      const over = ev.clientX > r.left - 30 && ev.clientX < r.right + 30 && ev.clientY > r.top - 30 && ev.clientY < r.bottom + 30;
+      if (!cancelled && (over || !dragged)) {
+        // Soltada sobre el gato, o un simple toque: la comida va sola hasta la boca.
+        g.style.transition = 'transform 0.28s ease-in, opacity 0.28s ease-in';
+        g.style.transform = `translate(${r.left + r.width * 0.55}px, ${r.top + r.height * 0.4}px) translate(-50%, -50%) scale(0.3)`;
+        g.style.opacity = '0.2';
+        setTimeout(() => {
+          g.remove();
+          eat(f);
+        }, 280);
+      } else {
+        g.remove();
+        if (!busy) face('saluda');
+      }
+    };
+    el.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      if (ghost || busy) return;
+      el.setPointerCapture(ev.pointerId);
+      from = { x: ev.clientX, y: ev.clientY };
+      dragged = false;
+      ghost = h('div', { class: 'bocado' }, f.icon);
+      document.getElementById('app')!.append(ghost);
+      place(ev.clientX, ev.clientY);
+      el.classList.add('cogida');
+      face('come'); // abre la boca en cuanto ve la comida
+    });
+    el.addEventListener('pointermove', (ev) => {
+      if (!ghost) return;
+      if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > 12) dragged = true;
+      place(ev.clientX, ev.clientY);
+    });
+    el.addEventListener('pointerup', (ev) => drop(ev, false));
+    el.addEventListener('pointercancel', (ev) => drop(ev, true));
+    return el;
+  }
+
+  // ───────── Disfraces y trompetas ─────────
+  function wearable(slot: 'suit' | 'horn', t: Thing | null): HTMLElement {
+    const id = t?.id ?? '';
+    const key = `${slot}:${id}`;
+    const worn = (slot === 'suit' ? st.suit : st.horn) === id;
+    const owned = !t || st.owned.includes(key);
+    const img = h('img', { src: slot === 'suit' ? catSrc('saluda', id, st.horn) : catSrc('toca', '', id), alt: '', draggable: 'false' });
+    const b = h('button', { class: `cosa${worn ? ' puesta' : ''}${!owned && coins(st) < t!.price ? ' cara' : ''}` }, img,
+      t?.name ?? (slot === 'suit' ? 'Sin disfraz' : 'Dorada'),
+      worn || owned ? h('small', {}, worn ? (slot === 'suit' ? '✓ Puesto' : '✓ Puesta') : 'Poner') : h('small', {}, coin(), String(t!.price)));
+    tap(b, () => {
+      if (worn) return;
+      if (owned) {
+        store.emit('wear', { slot, id });
+        return gato(tab);
+      }
+      if (coins(store.state) < t!.price) return tell('Aún no llega.', `Faltan ${t!.price - coins(store.state)} monedas: se ganan practicando.`);
+      // Antes de gastar se prueba y se pregunta: sin compras por un toque sin querer.
+      pic.src = slot === 'suit' ? catSrc('saluda', id) : catSrc('saluda', st.suit, id);
+      tell(`¿Lo compramos?`, `${t!.name}: ${t!.price} monedas. Te quedarán ${coins(store.state) - t!.price}.`);
+      note.append(h('div', { class: 'opciones' }, button('¡Sí!', () => {
+        store.emit('buy', { id: key, price: t!.price });
+        store.emit('wear', { slot, id });
+        gato(tab);
+        confettiBurst();
+        say('¡Qué guapo estoy!');
+        void store.flush();
+      }, 'turquesa peque'), button('No', () => gato(tab), 'peque')));
+    });
+    return b;
+  }
+
+  if (tab === 'comida') panel.append(...FOODS.map(foodItem));
+  else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)));
+  else panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
+
+  show(screen(
+    topBar('Mi gato', () => void inicio(), money),
+    h('div', { class: 'casa' },
+      h('div', { class: 'lado' }, note, stage, button(asleep ? '☀️ Despertar' : '💤 A dormir', () => gato(tab, !asleep), 'claro peque')),
+      h('div', { class: 'derecha' }, tabs, asleep ? h('div', { class: 'estante vacio' }, 'Ahora duerme. Despiértalo para darle de comer o cambiarlo.') : panel),
+    ),
+  ));
+}

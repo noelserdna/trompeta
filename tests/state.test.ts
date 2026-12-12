@@ -160,3 +160,24 @@ describe('sesión en un nivel de una sola nota', () => {
     }
   });
 });
+
+import { coins, REWARDS } from '../web/src/state';
+describe('monedas del gato', () => {
+  const day = new Date(2026, 11, 12, 10).getTime();
+  const mk = (type: GameEvent['type'], data: Record<string, unknown>, n: number, ts = day): GameEvent => ({ id: `m${n}`, profile: 'p', ts: ts + n * 1000, type, data });
+  it('pagan un máximo de veces al día y vuelven a pagar al día siguiente', () => {
+    const five = Array.from({ length: 5 }, (_, i) => mk('session', {}, i));
+    expect(coins(derive(five))).toBe(REWARDS.session!.coins * 3);
+    expect(coins(derive([...five, mk('session', {}, 9, day + 86400000)]))).toBe(REWARDS.session!.coins * 4);
+  });
+  it('responder no da ni quita monedas', () => {
+    expect(coins(derive([mk('answer', { item: 'Sol4|leer', ok: false }, 1), mk('answer', { item: 'Sol4|leer', ok: true }, 2)]))).toBe(0);
+  });
+  it('comprar dos veces lo mismo se cobra una, y ponerse algo no cuesta', () => {
+    const ev = [...[0, 1, 2].map((i) => mk('played', {}, i)), mk('buy', { id: 'horn:negra', price: 20 }, 5), mk('buy', { id: 'horn:negra', price: 20 }, 6), mk('wear', { slot: 'horn', id: 'negra' }, 7), mk('feed', { id: 'leche', price: 2 }, 8)];
+    const st = derive([...ev, ...ev]);
+    expect(coins(st)).toBe(30 - 20 - 2);
+    expect(st.owned).toEqual(['horn:negra']);
+    expect(st.horn).toBe('negra');
+  });
+});
