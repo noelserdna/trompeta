@@ -33,7 +33,7 @@ export class Mic {
       });
     } catch (err) {
       setMicOpen(false);
-      setPlaybackSession('playback');
+      setPlaybackSession();
       throw err;
     }
     const c = audio();
@@ -81,6 +81,6 @@ export class Mic {
     this.source = null;
     this.analyser = null;
     // Devolver la sesión a reproducción para recuperar volumen y calidad en el altavoz.
-    setPlaybackSession('playback');
+    setPlaybackSession();
   }
 }

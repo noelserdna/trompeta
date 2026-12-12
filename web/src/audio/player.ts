@@ -18,59 +18,39 @@ export function audio(): AudioContext {
     setPlaybackSession();
     // iPadOS deja el contexto «interrupted» al volver de otra app: se reintenta en cada toque y al volver.
     // Además, Safari solo acepta arrancar el sonido al LEVANTAR el dedo (touchend/click), no al apoyarlo.
-    const wake = (ev: Event) => {
-      void resumeAudio();
-      // El audio mudo solo puede arrancar al levantar el dedo, y se arranca una única vez.
-      if (ev.type === 'touchend' || ev.type === 'click') unmuteSafari();
-    };
+    const wake = () => void resumeAudio();
+    ctx.addEventListener('statechange', () => trace('estado'));
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') silent?.pause();
-      else void resumeAudio();
+      if (document.visibilityState !== 'hidden') void resumeAudio();
     });
     for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, wake, { capture: true, passive: true });
   }
   return ctx;
 }
 
-// Con el iPad en modo silencio, Safari apaga el sonido de Web Audio (las notas) aunque la voz sí se
-// oiga. Un <audio> en bucle con silencio hace que el sistema lo trate como música y deje de apagarlo.
-// Se usa siempre en iPad/iPhone: `navigator.audioSession` por sí solo no ha bastado en un iPad real.
-let silent: HTMLAudioElement | null = null;
 let micOpen = false;
 /** El micrófono avisa de cuándo está abierto, para no pisarle la sesión de audio. */
 export function setMicOpen(open: boolean): void {
   micOpen = open;
 }
-function unmuteSafari(): void {
-  if (!/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) || !('ontouchend' in document)) return;
-  if (!silent) {
-    const rate = 8000;
-    const n = rate * 20; // 20 s: un bucle corto reinicia el audio a cada momento
-    const wav = new Uint8Array(44 + n).fill(128);
-    const v = new DataView(wav.buffer);
-    const text = (o: number, s: string) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
-    text(0, 'RIFF');
-    v.setUint32(4, 36 + n, true);
-    text(8, 'WAVEfmt ');
-    v.setUint32(16, 16, true);
-    v.setUint16(20, 1, true);
-    v.setUint16(22, 1, true);
-    v.setUint32(24, rate, true);
-    v.setUint32(28, rate, true);
-    v.setUint16(32, 1, true);
-    v.setUint16(34, 8, true);
-    text(36, 'data');
-    v.setUint32(40, n, true);
-    silent = new Audio(URL.createObjectURL(new Blob([wav], { type: 'audio/wav' })));
-    silent.loop = true;
-    silent.setAttribute('playsinline', '');
-  }
-  if (silent.paused) void silent.play().catch(() => undefined);
-}
 
-type SessionType = 'playback' | 'play-and-record' | 'auto';
-/** En Safari hace que suene aunque el iPad esté en silencio. En otros navegadores no existe y no pasa nada. */
-export function setPlaybackSession(type: SessionType = 'playback'): void {
+// Registro de lo que pasa con el sonido, para diagnosticar un iPad sin tenerlo delante.
+const trail: string[] = [];
+const started = Date.now();
+export function trace(msg: string): void {
+  if (trail.length >= 200) return;
+  const ses = (navigator as unknown as { audioSession?: { type: string; state?: string } }).audioSession;
+  trail.push(`${((Date.now() - started) / 1000).toFixed(1)} ${msg} | ctx=${ctx?.state ?? '-'} ses=${ses?.type ?? '-'}/${ses?.state ?? '-'}`);
+}
+export const takeTrail = (): string[] => trail.splice(0, trail.length);
+
+type SessionType = 'ambient' | 'playback' | 'play-and-record' | 'auto';
+/**
+ * Tipo de sesión de audio de Safari. Se usa «ambient»: es el único en el que la voz del gato
+ * (que la pone el sistema) y las notas (Web Audio) pueden sonar sin interrumpirse entre sí. Con
+ * «playback» la voz dejaba mudas las notas. A cambio, respeta el modo silencio del iPad.
+ */
+export function setPlaybackSession(type: SessionType = 'ambient'): void {
   const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
   // Solo si cambia: reasignar el tipo en cada toque reconfigura la sesión y corta la voz a media frase.
   if (session && session.type !== type) {
@@ -122,6 +102,7 @@ export interface Playing {
 /** Toca una nota por su MIDI REAL. */
 export function playSounding(midiReal: number, seconds = 1.1, when = 0, gain = 1): Playing {
   const c = audio();
+  trace(`nota ${midiReal} muestras=${buffers.size}`);
   // Tras hablar el gato o volver de otra app, iPadOS puede dejar el contexto interrumpido.
   if (c.state !== 'running') void c.resume().catch(() => undefined);
   const t0 = Math.max(c.currentTime, when || c.currentTime) + 0.01;

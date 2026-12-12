@@ -1,4 +1,5 @@
 // La voz del gato: lee las instrucciones para que Laura no dependa de leer texto.
+import { trace } from './audio/player';
 let voice: SpeechSynthesisVoice | null = null;
 let enabled = localStorage.getItem('trompeta.voz') !== 'no';
 
@@ -57,6 +58,10 @@ export function say(text: string, force = false): void {
     const u = new SpeechSynthesisUtterance(spoken(text));
     u.lang = voice?.lang ?? 'es-ES';
     if (voice) u.voice = voice;
+    u.onstart = () => trace('voz empieza');
+    u.onend = () => trace('voz acaba');
+    u.onerror = (e) => trace(`voz error ${e.error}`);
+    trace(`decir «${text.slice(0, 24)}» voz=${voice?.name ?? '-'}/${voice?.lang ?? '-'}`);
     u.rate = 0.92;
     u.pitch = 1.15;
     speechSynthesis.speak(u);

@@ -3,7 +3,7 @@ import { api, captureCodeFromUrl, familyCode, setFamilyCode } from './api';
 import { h } from './ui/dom';
 import { button, cat, screen, show } from './ui/common';
 import { store } from './store';
-import { audio, unlockAudio } from './audio/player';
+import { audio, takeTrail, unlockAudio } from './audio/player';
 import { perfiles } from './screens/perfiles';
 import { inicio } from './screens/inicio';
 
@@ -60,7 +60,17 @@ void boot();
 
 // Una vez por versión: tras el primer toque, manda al servidor de la familia qué dispositivo es y
 // si el sonido ha arrancado, para poder diagnosticar el iPad sin tenerlo delante.
-const DIAG = 'trompeta.diag.v3';
+// Registro del sonido: hasta cuatro envíos por arranque, cada 25 s si hay algo que contar.
+let trailSends = 0;
+setInterval(() => {
+  if (trailSends >= 4 || !familyCode()) return;
+  const log = takeTrail();
+  if (log.length < 4) return;
+  trailSends++;
+  void api('/diag', { method: 'POST', body: JSON.stringify({ kind: 'traza', v: 5, log }) }).catch(() => undefined);
+}, 25000);
+
+const DIAG = 'trompeta.diag.v5';
 if (!localStorage.getItem(DIAG)) {
   const report = () => {
     window.removeEventListener('touchend', report, true);
