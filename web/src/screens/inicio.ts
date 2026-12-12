@@ -131,7 +131,11 @@ export async function inicio(): Promise<void> {
       ),
     ),
   );
-  show(root);
+  const refresh = () => void store.refresh().then((changed) => changed && root.isConnected && void inicio());
+  const onBack = () => document.visibilityState === 'visible' && refresh();
+  document.addEventListener('visibilitychange', onBack);
+  show(root, () => document.removeEventListener('visibilitychange', onBack));
+  refresh();
   setTimeout(() => root.querySelector('.nivel.actual')?.scrollIntoView({ block: 'center' }), 60);
 
   const paintHomework = (hw: Homework | null) => {

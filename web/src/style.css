@@ -1310,3 +1310,12 @@ p {
     font-size: 18px;
   }
 }
+
+.aviso-nube {
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+.aviso-nube .btn {
+  margin-left: 12px;
+}

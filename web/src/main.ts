@@ -55,9 +55,10 @@ async function boot(): Promise<void> {
 
 async function enter(): Promise<void> {
   const last = store.lastProfileId();
-  const cached = store.cachedProfiles().find((p) => p.id === last);
-  if (cached) {
-    await store.select(cached);
+  // Se entra directo en la última cuenta solo si sigue existiendo en la nube.
+  const known = last ? (await store.profiles().catch(() => [])).find((p) => p.id === last) : undefined;
+  if (known) {
+    await store.select(known);
     return inicio();
   }
   return perfiles();

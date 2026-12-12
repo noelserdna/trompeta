@@ -1,5 +1,6 @@
-// Guardado local-primero: cada respuesta es un evento con identificador propio. Se guarda en el
-// dispositivo al instante y se envía en cola; el servidor los acepta repetidos sin problema.
+// Manda la nube: las cuentas y su progreso son los de la base de datos. El dispositivo solo guarda una
+// copia para poder tocar sin conexión y una cola con lo que aún no ha subido. Cada respuesta es un
+// evento con identificador propio; el servidor los acepta repetidos sin problema.
 import { api } from './api';
 import { apply, derive, emptyState, type GameEvent, type State } from './state';
 
@@ -7,7 +8,6 @@ export interface Profile {
   id: string;
   nick: string;
   avatar: string;
-  synced?: boolean; // visto alguna vez en el servidor
 }
 
 const K = {
@@ -42,6 +42,7 @@ class Store {
   private events: GameEvent[] = [];
   private flushing: Promise<void> | null = null;
   private timer = 0;
+  private pulledAt = 0;
   online = true;
 
   constructor() {
@@ -56,22 +57,16 @@ class Store {
     return read<Profile[]>(K.profiles, []);
   }
 
+  /** Las cuentas de la nube. Sin conexión, la última copia que se trajo de ella (`online` = false). */
   async profiles(): Promise<Profile[]> {
     try {
       const { profiles } = await api<{ profiles: Profile[] }>('/profiles');
-      const missing = this.cachedProfiles().filter((p) => !profiles.some((r) => r.id === p.id));
-      // Los que ya estuvieron en el servidor y ya no están se borraron desde otro dispositivo: no se resucitan.
-      for (const p of missing.filter((x) => x.synced)) {
-        localStorage.removeItem(K.events(p.id));
-        localStorage.removeItem(K.seq(p.id));
-      }
-      // Perfiles creados sin conexión que aún no han subido.
-      const local = missing.filter((x) => !x.synced);
-      for (const p of local) await api('/profiles', { method: 'POST', body: JSON.stringify({ id: p.id, nick: p.nick, avatar: p.avatar }) }).catch(() => undefined);
-      const all = [...profiles.map((p) => ({ ...p, synced: true })), ...local];
-      write(K.profiles, all);
+      const alive = new Set(profiles.map((p) => p.id));
+      // Lo que ya no está en la nube se borró desde otro dispositivo: fuera también de aquí.
+      for (const p of this.cachedProfiles()) if (!alive.has(p.id)) this.forget(p.id);
+      write(K.profiles, profiles);
       this.online = true;
-      return all;
+      return profiles;
     } catch (err) {
       this.online = false;
       if ((err as { status?: number }).status === 401) throw err;
@@ -79,32 +74,40 @@ class Store {
     }
   }
 
+  private forget(id: string): void {
+    localStorage.removeItem(K.events(id));
+    localStorage.removeItem(K.seq(id));
+    localStorage.removeItem(`trompeta.resubido2.${id}`);
+    write(K.queue, read<GameEvent[]>(K.queue, []).filter((e) => e.profile !== id));
+    if (this.lastProfileId() === id) localStorage.removeItem(K.current);
+  }
+
+  /** Crea la cuenta en la nube; si no se puede, falla y no queda nada a medias en el dispositivo. */
   async createProfile(nick: string, avatar: string): Promise<Profile> {
     const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar };
+    await api('/profiles', { method: 'POST', body: JSON.stringify(p) });
     write(K.profiles, [...this.cachedProfiles(), p]);
-    await api('/profiles', { method: 'POST', body: JSON.stringify(p) }).catch(() => undefined);
     return p;
   }
 
   async deleteProfile(id: string): Promise<void> {
     await api(`/profiles/${id}`, { method: 'DELETE' });
     write(K.profiles, this.cachedProfiles().filter((p) => p.id !== id));
-    localStorage.removeItem(K.events(id));
-    localStorage.removeItem(K.seq(id));
+    this.forget(id);
   }
 
   lastProfileId(): string {
     return localStorage.getItem(K.current) ?? '';
   }
 
-  /** Entra en un perfil: carga lo local al instante y luego trae del servidor lo que falte. */
+  /** Entra en un perfil: sube lo pendiente y se queda con el progreso que hay en la nube. */
   async select(p: Profile): Promise<void> {
     this.profile = p;
     localStorage.setItem(K.current, p.id);
     this.events = read<GameEvent[]>(K.events(p.id), []);
     this.state = derive(this.events);
-    await this.pull();
     this.reupload(p);
+    await this.pull();
   }
 
   /**
@@ -112,13 +115,12 @@ class Store {
    * que ya tiene, así que solo entra lo que le falte (por ejemplo, tras borrar y recrear un perfil).
    */
   private reupload(p: Profile): void {
-    const flag = `trompeta.resubido.${p.id}`;
-    if (!this.online || localStorage.getItem(flag) || !this.events.length) return;
+    const flag = `trompeta.resubido2.${p.id}`;
+    if (localStorage.getItem(flag) || !this.events.length) return;
     const queue = read<GameEvent[]>(K.queue, []);
     const queued = new Set(queue.map((e) => e.id));
     write(K.queue, [...queue, ...this.events.filter((e) => !queued.has(e.id)).map((e) => ({ ...e, profile: p.id }))]);
     localStorage.setItem(flag, '1');
-    void this.flush();
   }
 
   leave(): void {
@@ -127,27 +129,55 @@ class Store {
     localStorage.removeItem(K.current);
   }
 
+  /**
+   * Iguala la copia del dispositivo con la nube. Normalmente basta con traer lo nuevo; si al contar no
+   * salen los mismos eventos que en el servidor, se descarta la copia y se baja entera.
+   */
   async pull(): Promise<void> {
     const p = this.profile;
     if (!p) return;
+    this.pulledAt = Date.now();
     try {
-      const after = Number(localStorage.getItem(K.seq(p.id)) ?? 0);
-      const { events } = await api<{ events: (GameEvent & { seq: number })[] }>(`/events?profile=${p.id}&after=${after}`);
-      if (events.length && this.profile?.id === p.id) {
-        const have = new Set(this.events.map((e) => e.id));
-        const fresh = events.filter((e) => !have.has(e.id)).map(({ id, ts, type, data }) => ({ id, profile: p.id, ts, type, data }));
-        if (fresh.length) {
-          this.events.push(...fresh);
-          this.state = derive(this.events);
-          write(K.events(p.id), this.events);
+      await this.flush();
+      const mine = () => read<GameEvent[]>(K.queue, []).filter((e) => e.profile === p.id);
+      const before = mine(); // por si terminan de subir mientras llega la respuesta
+      const from = this.events.length;
+      let seq = Number(localStorage.getItem(K.seq(p.id)) ?? 0);
+      let cloud = new Map(this.events.slice(0, from).map((e) => [e.id, e]));
+      for (const e of before) cloud.delete(e.id);
+      const load = async () => {
+        for (;;) {
+          const { events, total } = await api<{ events: (GameEvent & { seq: number })[]; total: number }>(`/events?profile=${p.id}&after=${seq}`);
+          for (const { id, ts, type, data } of events) cloud.set(id, { id, profile: p.id, ts, type, data });
+          if (events.length) seq = events[events.length - 1].seq;
+          if (events.length < 5000) return total;
         }
-        localStorage.setItem(K.seq(p.id), String(events[events.length - 1].seq));
+      };
+      const total = await load();
+      if (cloud.size !== total) {
+        seq = 0;
+        cloud = new Map();
+        await load();
       }
+      if (this.profile?.id !== p.id) return;
+      // Lo de la nube, más lo que está por subir y lo que se haya jugado mientras tanto.
+      for (const e of [...before, ...mine(), ...this.events.slice(from)]) if (!cloud.has(e.id)) cloud.set(e.id, e);
+      this.events = [...cloud.values()];
+      this.state = derive(this.events);
+      write(K.events(p.id), this.events);
+      localStorage.setItem(K.seq(p.id), String(seq));
       this.online = true;
-      void this.flush();
     } catch {
       this.online = false;
     }
+  }
+
+  /** Para la pantalla de inicio: dice si se ha jugado en otro dispositivo desde la última vez. */
+  async refresh(): Promise<boolean> {
+    if (Date.now() - this.pulledAt < 15000) return false;
+    const n = this.events.length;
+    await this.pull();
+    return this.events.length !== n;
   }
 
   emit(type: GameEvent['type'], data: Record<string, unknown>): void {

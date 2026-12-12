@@ -73,7 +73,8 @@ export default {
         const b = (await request.json()) as { events?: { id: string; profile: string; ts: number; type: string; data: unknown }[] };
         const list = (b.events ?? []).filter((e) => ID.test(e.id) && ID.test(e.profile) && typeof e.type === 'string').slice(0, 500);
         if (list.length) {
-          const stmt = env.DB.prepare('INSERT OR IGNORE INTO events (id, profile_id, ts, type, data) VALUES (?, ?, ?, ?, ?)');
+          // Lo que llegue de una cuenta ya borrada se acepta (para vaciar la cola) pero no se guarda.
+          const stmt = env.DB.prepare('INSERT OR IGNORE INTO events (id, profile_id, ts, type, data) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ?2)');
           await env.DB.batch(list.map((e) => stmt.bind(e.id, e.profile, Number(e.ts) || Date.now(), e.type.slice(0, 30), JSON.stringify(e.data ?? {}))));
         }
         return json({ ok: true, ids: list.map((e) => e.id) });
@@ -85,7 +86,8 @@ export default {
         const { results } = await env.DB.prepare('SELECT seq, id, ts, type, data FROM events WHERE profile_id = ? AND seq > ? ORDER BY seq LIMIT 5000')
           .bind(profile, after)
           .all<{ seq: number; id: string; ts: number; type: string; data: string }>();
-        return json({ events: results.map((r) => ({ ...r, profile, data: JSON.parse(r.data) })) });
+        const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM events WHERE profile_id = ?').bind(profile).first<{ n: number }>();
+        return json({ total: count?.n ?? 0, events: results.map((r) => ({ ...r, profile, data: JSON.parse(r.data) })) });
       }
 
       if (path === '/homework') {

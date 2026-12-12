@@ -19,6 +19,8 @@ export function setFamilyCode(code: string): void {
 
 export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch('/api' + path, {
+    // Con mala conexión no se queda esperando: a los 12 s se sigue con la copia del dispositivo.
+    signal: init.method || !('timeout' in AbortSignal) ? undefined : AbortSignal.timeout(12000),
     ...init,
     headers: { 'x-familia': familyCode(), ...(init.body && typeof init.body === 'string' ? { 'content-type': 'application/json' } : {}), ...init.headers },
   });
