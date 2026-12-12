@@ -2,10 +2,10 @@
 // ponerle disfraces, cambiarle la trompeta, jugar con él (juego.ts) y acariciarlo dormido.
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { h, tap } from '../ui/dom';
-import { hornIcon, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
 import { byHorn } from '../music/instrumento';
-import { store } from '../store';
+import { store, type Fur } from '../store';
 import { afterSpeech, say } from '../speech';
 import { loadCat, meow, purr } from '../audio/player';
 import { inicio } from './inicio';
@@ -240,9 +240,25 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     return b;
   }
 
+  // El color del gato es gratis y es de la cuenta: también cambia la cara en «¿Quién toca hoy?».
+  function furItem(id: Fur, label: string): HTMLElement {
+    const worn = (store.profile?.fur ?? 'negro') === id;
+    const b = h('button', { class: `cosa${worn ? ' puesta' : ''}`, 'data-gato': id }, h('img', { src: catSrc('cara', '', '', undefined, id), alt: '', draggable: 'false' }), label, h('small', {}, worn ? '✓ Soy yo' : 'Elegir'));
+    tap(b, () => {
+      if (worn) return tell('Este soy yo.', '¿Probamos otra cosa?');
+      follow(b, store.update({ fur: id }).then(() => {
+        if (!b.isConnected) return;
+        gato(tab);
+        confettiBurst();
+        say('¡Qué guapo estoy!');
+      }, () => aviso('Hace falta conexión para cambiar de gato')));
+    });
+    return b;
+  }
+
   if (tab === 'comida') panel.append(...FOODS.map(foodItem));
   else if (tab === 'juguetes') panel.append(...TOYS.map(toyItem));
-  else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)));
+  else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)), furItem('negro', 'Gato negro'), furItem('naranja', 'Gato naranja'));
   else panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
 
   show(screen(

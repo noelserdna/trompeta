@@ -1,9 +1,10 @@
 // Recorrido completo de la app en Chrome a tamaño de iPad, con capturas.
-// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas [trompeta|bombardino] [sol|fa]
+// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas [trompeta|bombardino] [negro|naranja]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
-const [base, code, out, instrument = 'trompeta', clef = 'sol'] = process.argv.slice(2);
+const [base, code, out, instrument = 'trompeta', fur = 'negro'] = process.argv.slice(2);
+const clef = instrument === 'bombardino' ? 'fa' : 'sol';
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['microphone'] });
@@ -39,11 +40,9 @@ await press('.btn:has-text("¡Vamos!")');
 await pause(300);
 await snap('instrumento');
 await press(`[data-inst="${instrument}"]`);
-if (instrument === 'bombardino') {
-  await pause(300);
-  await snap('clave');
-  await press(`[data-clave="${clef}"]`);
-}
+await pause(300);
+await snap('gato');
+await press(`[data-gato="${fur}"]`);
 await page.waitForSelector('.inicio');
 await pause(500);
 await snap('inicio');
@@ -93,6 +92,8 @@ async function playSession(maxSteps = 60) {
       await page.locator('.papel > div').first().dispatchEvent('pointerdown', { clientX: box.x + box.width / 2, clientY: y, pointerId: 1, bubbles: true });
       await pause(200);
       if (!seen.has('colocada')) { seen.add('colocada'); await snap('colocar-puesta'); }
+      const { acc } = parse(clef === 'fa' ? BASS[q.note] : q.note);
+      if (acc) await page.locator('button').filter({ hasText: acc > 0 ? '♯' : '♭' }).first().click();
       await press('.btn:has-text("¡Listo!")');
       await pause(1300); continue;
     }
@@ -111,7 +112,7 @@ await snap('fin-sesion');
 await press('.btn:has-text("Ahora tócalo")');
 await pause(400);
 await snap('antes-de-tocar');
-await press('.btn:has-text("¡Lista!")');
+await press('.btn:has-text("¡Vamos!")');
 await pause(500);
 await snap('tocar');
 await press('.btn:has-text("Escúchame")');

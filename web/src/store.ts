@@ -6,12 +6,14 @@ import { setInstrument, type Clef, type Instrument } from './music/instrumento';
 import { tuneLevels } from './music/curriculum';
 import { apply, derive, emptyState, type GameEvent, type State } from './state';
 
+export type Fur = 'negro' | 'naranja';
 export interface Profile {
   id: string;
   nick: string;
   avatar: string;
   instrument?: Instrument; // sin valor = trompeta (cuentas guardadas antes de que hubiera elección)
   clef?: Clef;
+  fur?: Fur; // sin valor = negro
 }
 
 /** Pone la app entera en el instrumento y la clave de la cuenta. */
@@ -93,8 +95,8 @@ class Store {
   }
 
   /** Crea la cuenta en la nube; si no se puede, falla y no queda nada a medias en el dispositivo. */
-  async createProfile(nick: string, avatar: string, instrument: Instrument = 'trompeta', clef: Clef = 'sol'): Promise<Profile> {
-    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar, instrument, clef };
+  async createProfile(nick: string, avatar: string, instrument: Instrument = 'trompeta', clef: Clef = 'sol', fur: Fur = 'negro'): Promise<Profile> {
+    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar, instrument, clef, fur };
     await api('/profiles', { method: 'POST', body: JSON.stringify(p) });
     write(K.profiles, [...this.cachedProfiles(), p]);
     return p;
@@ -102,14 +104,20 @@ class Store {
 
   /** Cambia la clave en que lee. Leer y escribir notas empieza de nuevo; pistones y monedas siguen. */
   async changeClef(clef: Clef): Promise<void> {
+    if (!this.profile) return;
+    await this.update({ clef });
+    this.emit('clef', { clef });
+  }
+
+  /** Cambia algo de la cuenta en la nube; sin conexión, falla y todo queda como estaba. */
+  async update(change: Partial<Pick<Profile, 'clef' | 'fur'>>): Promise<void> {
     const p = this.profile;
     if (!p) return;
-    const next = { ...p, clef };
+    const next = { ...p, ...change };
     await api('/profiles', { method: 'POST', body: JSON.stringify(next) });
     write(K.profiles, this.cachedProfiles().map((x) => (x.id === p.id ? next : x)));
     this.profile = next;
     tune(next);
-    this.emit('clef', { clef });
   }
 
   async deleteProfile(id: string): Promise<void> {

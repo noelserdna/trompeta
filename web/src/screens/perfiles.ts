@@ -1,17 +1,15 @@
 // ¿Quién toca hoy? Solo apodo y color: nada que comparar entre hermanos.
 import { h, tap } from '../ui/dom';
 import { aviso, button, cat, catSrc, follow, screen, show } from '../ui/common';
-import { renderNotes } from '../ui/staff';
-import { setInstrument, type Clef, type Instrument } from '../music/instrumento';
-import { parseNote } from '../music/notes';
-import { store, type Profile } from '../store';
+import type { Instrument } from '../music/instrumento';
+import { store, type Fur, type Profile } from '../store';
 import { say } from '../speech';
 import { inicio } from './inicio';
 
 export const AVATAR_COLORS: Record<string, string> = { luna: '#ffd166', turquesa: '#2ec4b6', rosa: '#f29bab', lila: '#b9a3ff', naranja: '#ff9f5a', verde: '#8fd694' };
 
-export function avatar(p: { avatar: string }, cls = ''): HTMLElement {
-  const el = h('div', { class: `avatar ${cls}` }, h('img', { src: '/gato/cara.webp', alt: '', draggable: 'false' }));
+export function avatar(p: { avatar: string; fur?: Fur }, cls = ''): HTMLElement {
+  const el = h('div', { class: `avatar ${cls}` }, h('img', { src: catSrc('cara', '', '', 'trompeta', p.fur ?? 'negro'), alt: '', draggable: 'false' }));
   el.style.background = AVATAR_COLORS[p.avatar] ?? AVATAR_COLORS.luna;
   return el;
 }
@@ -80,22 +78,20 @@ export async function perfiles(): Promise<void> {
     };
     const pickInstrument = (nick: string) => {
       const card = (id: Instrument, label: string) => {
-        const b = h('button', { class: 'tarjeta eleccion', 'data-inst': id }, h('img', { src: catSrc('toca', '', '', id), alt: '', draggable: 'false' }), label);
-        tap(b, () => (id === 'bombardino' ? pickClef(nick) : follow(b, create(nick, id, 'sol'))));
+        const b = h('button', { class: 'tarjeta eleccion', 'data-inst': id }, h('img', { src: catSrc('toca', '', '', id, 'negro'), alt: '', draggable: 'false' }), label);
+        tap(b, () => pickCat(nick, id));
         return b;
       };
       ask('¿Qué tocas?', '', [card('trompeta', 'Trompeta'), card('bombardino', 'Bombardino')], () => nuevo(nick, color));
     };
-    const pickClef = (nick: string) => {
-      const card = (id: Clef, label: string, small: string) => {
-        setInstrument('bombardino', id); // solo para dibujar la clave de la tarjeta
-        const b = h('button', { class: 'tarjeta eleccion', 'data-clave': id }, renderNotes({ notes: [parseNote('Sol4')] }).el, label, h('small', {}, small));
-        setInstrument();
-        tap(b, () => follow(b, create(nick, 'bombardino', id)));
+    const pickCat = (nick: string, instrument: Instrument) => {
+      const card = (id: Fur, label: string) => {
+        const b = h('button', { class: 'tarjeta eleccion', 'data-gato': id }, h('img', { src: catSrc('saluda', '', '', instrument, id), alt: '', draggable: 'false' }), label);
+        // El bombardino se lee en clave de fa; si su profesor usa la de sol, se cambia en la zona de mayores.
+        tap(b, () => follow(b, create(nick, instrument, id)));
         return b;
       };
-      ask('¿Cómo son tus partituras?', 'Mira el dibujo con el que empieza cada línea. Un mayor puede cambiarlo después.',
-        [card('fa', 'Clave de fa', 'La más habitual'), card('sol', 'Clave de sol', 'Se lee como la trompeta')], () => pickInstrument(nick));
+      ask('¿Cómo es tu gato?', 'Luego lo puedes cambiar en su casa.', [card('negro', 'Negro'), card('naranja', 'Naranja')], () => pickInstrument(nick));
     };
     /** Pregunta con tarjetas grandes: tocar una es contestar. */
     const ask = (question: string, small: string, cards: HTMLElement[], goBack: () => void) => {
@@ -103,11 +99,11 @@ export async function perfiles(): Promise<void> {
       show(screen(h('div', { class: 'perfiles' }, h('h1', {}, question), small ? h('p', { class: 'aviso-nube' }, small) : null,
         h('div', { class: 'elecciones' }, ...cards), button('Volver', goBack, 'fantasma peque'))));
     };
-    const create = async (nick: string, instrument: Instrument, clef: Clef) => {
+    const create = async (nick: string, instrument: Instrument, fur: Fur) => {
       if (busy) return; // un doble toque creaba la cuenta dos veces
       busy = true;
       try {
-        await enter(await store.createProfile(nick, color, instrument, clef));
+        await enter(await store.createProfile(nick, color, instrument, instrument === 'bombardino' ? 'fa' : 'sol', fur));
       } catch {
         busy = false;
         aviso('No hay conexión. Prueba otra vez.');

@@ -2,7 +2,7 @@
 import { h, tap, clear } from './dom';
 import { say, hush } from '../speech';
 import { unlockAudio } from '../audio/player';
-import { store } from '../store';
+import { store, type Fur } from '../store';
 import { coins } from '../state';
 import { instrumentNow, isEuph, type Instrument } from '../music/instrumento';
 
@@ -25,18 +25,11 @@ const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'anim
 /** Posturas en las que no lleva la trompeta. */
 const NO_HORN: Pose[] = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 
-/** Con bombardino, posturas que ya tienen dibujo disfrazado. En las demás sale sin instrumento. */
-const EUPH_DRESSED: Pose[] = [];
-
 /** Dibujo del gato con el disfraz y la trompeta que lleva puestos. */
-export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn, instrument: Instrument = instrumentNow()): string {
-  if (instrument === 'bombardino' && suit && !NO_HORN.includes(pose) && !EUPH_DRESSED.includes(pose)) {
-    if (pose === 'duerme') suit = '';
-    else pose = 'come';
-  }
+export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn, instrument: Instrument = instrumentNow(), fur: Fur = store.profile?.fur ?? 'negro'): string {
   let file: string = pose;
   if (suit && pose !== 'cara') file = `${DRESSED.includes(pose) ? pose : 'saluda'}-${suit}`;
-  const dir = instrument === 'bombardino' && !NO_HORN.includes(pose) ? 'bombardino/' : '';
+  const dir = (fur === 'naranja' ? 'naranja/' : '') + (instrument === 'bombardino' && !NO_HORN.includes(pose) ? 'bombardino/' : '');
   return `/gato/${dir}${file}${horn && !NO_HORN.includes(pose) ? `.${horn}` : ''}.webp`;
 }
 

@@ -44,21 +44,22 @@ export default {
       if (path === '/ping') return json({ ok: true });
 
       if (path === '/profiles' && method === 'GET') {
-        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef FROM profiles ORDER BY created_at').all();
+        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef, fur FROM profiles ORDER BY created_at').all();
         return json({ profiles: results });
       }
       if (path === '/profiles' && method === 'POST') {
-        const b = (await request.json()) as { id?: string; nick?: string; avatar?: string; instrument?: string; clef?: string };
+        const b = (await request.json()) as { id?: string; nick?: string; avatar?: string; instrument?: string; clef?: string; fur?: string };
         const nick = (b.nick ?? '').trim().slice(0, 20);
         if (!b.id || !ID.test(b.id) || !nick) return json({ error: 'datos' }, 400);
         // Una versión antigua de la app no los manda: entonces no se tocan.
         const instrument = b.instrument === 'bombardino' || b.instrument === 'trompeta' ? b.instrument : null;
         const clef = b.clef === 'fa' || b.clef === 'sol' ? b.clef : null;
+        const fur = b.fur === 'naranja' || b.fur === 'negro' ? b.fur : null;
         await env.DB.prepare(
-          `INSERT INTO profiles (id, nick, avatar, created_at, instrument, clef) VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 'trompeta'), COALESCE(?6, 'sol'))
-           ON CONFLICT(id) DO UPDATE SET nick = ?2, avatar = ?3, instrument = COALESCE(?5, instrument), clef = COALESCE(?6, clef)`,
+          `INSERT INTO profiles (id, nick, avatar, created_at, instrument, clef, fur) VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 'trompeta'), COALESCE(?6, 'sol'), COALESCE(?7, 'negro'))
+           ON CONFLICT(id) DO UPDATE SET nick = ?2, avatar = ?3, instrument = COALESCE(?5, instrument), clef = COALESCE(?6, clef), fur = COALESCE(?7, fur)`,
         )
-          .bind(b.id, nick, (b.avatar ?? 'gato').slice(0, 20), Date.now(), instrument, clef)
+          .bind(b.id, nick, (b.avatar ?? 'gato').slice(0, 20), Date.now(), instrument, clef, fur)
           .run();
         return json({ ok: true });
       }
