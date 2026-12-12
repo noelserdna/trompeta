@@ -22,9 +22,17 @@ export class Mic {
 
   async start(onFrame: (r: PitchResult | null, level: number, clipped: boolean, timeMs: number) => void): Promise<MicInfo> {
     await resumeAudio();
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
-    });
+    // Safari rechaza capturar («AudioSession category is not compatible with audio capture») si la
+    // sesión está en modo solo reproducción: hay que pasarla a reproducir y grabar ANTES de pedir el micro.
+    setPlaybackSession('play-and-record');
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      });
+    } catch (err) {
+      setPlaybackSession('playback');
+      throw err;
+    }
     const c = audio();
     await resumeAudio();
     this.source = c.createMediaStreamSource(this.stream);
