@@ -1,6 +1,6 @@
 // Una sesión de juego: 10–12 preguntas cortas, error que enseña, y al final «ahora tócalo».
 import { h, tap, wait } from '../ui/dom';
-import { button, cat, confetti, pickOne, roundButton, screen, show, speaker } from '../ui/common';
+import { button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { nameKeyboard } from '../games/keyboard';
@@ -109,14 +109,14 @@ export function sesion(opts: SessionOptions): void {
     }
   }
 
-  function celebrate(q: Extract<Question, { item: string }> | null, after: () => void) {
+  function celebrate(q: Extract<Question, { item: string }> | null, after: () => void, ms = 1150) {
     wrongStreak = 0;
-    chime('ok');
+    confettiBurst(); // sin sonido: lo que tiene que oírse es la nota
     const s = sheet('bien', pickOne(q?.retry ? PRAISE_RETRY : PRAISE), '', []);
     setTimeout(() => {
       s.remove();
       after();
-    }, 850);
+    }, ms);
   }
 
   function render() {
@@ -391,7 +391,7 @@ export function sesion(opts: SessionOptions): void {
     const answer = (saidUp: boolean) => {
       playWritten(midiOf(a), 0.7);
       setTimeout(() => playWritten(midiOf(b), 0.9), 750);
-      if (saidUp === up) celebrate(null, next);
+      if (saidUp === up) celebrate(null, next, 1750);
       else sheet('casi', `Casi. De la primera a la segunda, ${up ? 'sube' : 'baja'}.`, leap ? 'Da un salto.' : 'Va al escalón de al lado.', [button('Seguir', next)]);
     };
     return h('div', { class: 'pregunta' },

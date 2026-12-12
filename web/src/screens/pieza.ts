@@ -6,7 +6,7 @@ import { createValves } from '../ui/valves';
 import { timeline, type Score, type TimedEv } from '../music/score';
 import { displayName, fromMidi, midi } from '../music/notes';
 import { sameValves, soundingWith, valvesFor, valvesForMidi, valvesLabel } from '../music/fingerings';
-import { audio, chime, click, playWritten, type Playing } from '../audio/player';
+import { audio, click, playWritten, type Playing } from '../audio/player';
 import { micSupported, startListening, stopListening } from '../audio/listen';
 import { MAX_PLAY_MIDI } from '../music/curriculum';
 import { store } from '../store';
@@ -66,7 +66,6 @@ export function pieza(opts: PieceOptions): void {
     if (done) return;
     done = true;
     store.emit('piece', { piece: opts.doneKey ?? score.id, mode, secs: Math.round((Date.now() - started) / 1000) });
-    chime('win');
     confetti(root);
     status.replaceChildren(cat('celebra', 70), h('span', {}, '¡De principio a fin!'));
     say('¡De principio a fin!');

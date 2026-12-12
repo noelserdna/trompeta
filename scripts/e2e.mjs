@@ -64,8 +64,9 @@ async function playSession(maxSteps = 60) {
     if (q.kind === 'leer') {
       const wrong = !failedOnce.leer && !q.retry && !q.help;
       await answerName(q.note, wrong);
+      if (!wrong && !seen.has('acierto')) { seen.add('acierto'); await pause(450); await snap('acierto-confeti'); }
       if (wrong) { failedOnce.leer = true; await pause(500); await snap('casi-leer'); await press('.hoja .btn:has-text("Otra vez")'); await pause(300); await snap('reintento-con-ayuda'); await answerName(q.note); }
-      await pause(1100); continue;
+      await pause(1300); continue;
     }
     if (q.kind === 'pistones') {
       const wrong = !failedOnce.pistones && !q.retry;
@@ -73,7 +74,7 @@ async function playSession(maxSteps = 60) {
       for (const x of v) await press(`.piston[data-piston="${x}"]`);
       await press('.btn:has-text("Soplar")');
       if (wrong) { failedOnce.pistones = true; await pause(500); await snap('casi-pistones'); await press('.hoja .btn:has-text("Otra vez")'); await pause(300); for (const x of VALVES[q.note]) await press(`.piston[data-piston="${x}"]`); await press('.btn:has-text("Soplar")'); }
-      await pause(1100); continue;
+      await pause(1300); continue;
     }
     if (q.kind === 'colocar') {
       const step = Number(await page.evaluate(() => document.body.dataset.step));
@@ -83,12 +84,12 @@ async function playSession(maxSteps = 60) {
       await pause(200);
       if (!seen.has('colocada')) { seen.add('colocada'); await snap('colocar-puesta'); }
       await press('.btn:has-text("¡Listo!")');
-      await pause(1100); continue;
+      await pause(1300); continue;
     }
     if (q.kind === 'oido' || q.kind === 'direccion') {
       const a = await page.evaluate(() => document.body.dataset.a);
       await press(`.opciones .btn:has-text("${a}")`);
-      await pause(1100); continue;
+      await pause(1900); continue;
     }
     if (q.kind === 'seguido') { for (const id of q.notes) { await answerName(id); await pause(250); } await pause(1000); continue; }
   }

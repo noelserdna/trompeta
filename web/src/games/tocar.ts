@@ -1,10 +1,10 @@
 // «Ahora tócalo»: Laura toca con su trompeta las notas de la sesión. El micrófono es opcional,
 // nunca cuenta fallos y siempre hay un botón «Ya la toqué».
 import { h } from '../ui/dom';
-import { button, cat } from '../ui/common';
+import { button, cat, confettiBurst } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
-import { chime, playWritten } from '../audio/player';
+import { playWritten } from '../audio/player';
 import { micSupported, startListening, stopListening } from '../audio/listen';
 import { say } from '../speech';
 import { displayName, fromMidi, midi, parseNote } from '../music/notes';
@@ -47,7 +47,7 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
         const target = midi(parseNote(notes[i]));
         if (hd.written === target) {
           heard++;
-          chime('ok');
+          confettiBurst();
           status.replaceChildren(h('span', {}, `¡Te oigo! ${fullName(notes[i], known)} 🎺`));
           setTimeout(advance, 900);
         } else if (hd.written >= 54 && hd.written <= 84 && sameValves(valvesForMidi(hd.written), valvesFor(parseNote(notes[i])))) {

@@ -1,7 +1,7 @@
 // Carril de ritmo. Cada patrón se trabaja en cuatro pasos: eco, lectura con sílabas,
 // palmear sin ayuda y dictado ordenando tarjetas. La corrección dice si se adelantó o se atrasó.
 import { h, tap, wait } from '../ui/dom';
-import { button, cat, confetti, screen, show, topBar } from '../ui/common';
+import { button, cat, confetti, screen, show, topBar, confettiBurst } from '../ui/common';
 import { renderScore } from '../ui/staff';
 import { parseScore } from '../music/score';
 import { CELLS, RHYTHM_LEVELS, judgeTaps, patternOnsets, patternTokens, type RhythmLevel } from '../music/rhythm';
@@ -97,7 +97,7 @@ function nivelRitmo(level: RhythmLevel): void {
       recording = false;
       const res = judgeTaps(patternOnsets(pattern()).map((o) => start + o * beat), taps);
       if (res.ok) {
-        chime('ok');
+        confettiBurst();
         phase++;
         say(phase === 3 ? 'Ahora, un dictado.' : '¡Bien!');
         step();

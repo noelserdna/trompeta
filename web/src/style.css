@@ -945,6 +945,9 @@ p {
   border-radius: 3px;
   animation: caer 1.6s ease-in forwards;
 }
+.confeti.breve i {
+  animation-duration: 1s;
+}
 @keyframes caer {
   to {
     transform: translateY(110vh) rotate(540deg);

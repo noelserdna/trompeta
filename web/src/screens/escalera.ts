@@ -1,12 +1,12 @@
 // La escalera de pistones de «Técnica básica»: 0 – 2 – 1 – 12 – 23 – 13 – 123.
 // Cada peldaño alarga el tubo y baja la nota un escalón pequeño (un semitono).
 import { h } from '../ui/dom';
-import { button, cat, confetti, screen, show, topBar } from '../ui/common';
+import { button, cat, confetti, screen, show, topBar, confettiBurst } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { VALVE_LADDER, sameValves, valvesLabel } from '../music/fingerings';
 import { displayName, fromMidi } from '../music/notes';
-import { chime, playWritten } from '../audio/player';
+import { playWritten } from '../audio/player';
 import { store } from '../store';
 import { say } from '../speech';
 
@@ -24,7 +24,7 @@ export function escalera(onExit: () => void): void {
       playWritten(TOP - i, 0.8);
       i++;
       if (i >= VALVE_LADDER.length) {
-        chime('win');
+        confettiBurst();
         if (round === 0) {
           round = 1;
           i = 0;

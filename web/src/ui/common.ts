@@ -52,18 +52,21 @@ export function screen(...children: (Node | null)[]): HTMLElement {
   return h('div', { class: 'pantalla' }, ...children);
 }
 
-export function confetti(parent: HTMLElement): void {
+/** Acierto: confeti breve y sin ningún sonido, para que se oiga bien la nota. */
+export const confettiBurst = (): void => confetti(document.getElementById('app')!, true);
+
+export function confetti(parent: HTMLElement, brief = false): void {
   const colors = ['#ffd166', '#2ec4b6', '#f29bab', '#fff6df', '#7fe3d8'];
-  const box = h('div', { class: 'confeti' });
+  const box = h('div', { class: `confeti${brief ? ' breve' : ''}` });
   for (let i = 0; i < 36; i++) {
     const p = h('i');
     p.style.left = Math.random() * 100 + '%';
     p.style.background = colors[i % colors.length];
-    p.style.animationDelay = Math.random() * 0.5 + 's';
+    p.style.animationDelay = Math.random() * (brief ? 0.25 : 0.5) + 's';
     box.append(p);
   }
   parent.append(box);
-  setTimeout(() => box.remove(), 2400);
+  setTimeout(() => box.remove(), brief ? 1300 : 2400);
 }
 
 export const pickOne = <T>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
