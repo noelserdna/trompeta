@@ -6,11 +6,11 @@ import { micSupported, startClaps, stopClaps } from '../audio/listen';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { parseScore, type Score } from '../music/score';
 import { CELLS, RHYTHM_LEVELS, judgeTaps, onMiddleLine, patternOnsets, patternTokens, plainKey, type RhythmLevel } from '../music/rhythm';
-import { audio, chime, click, playSounding } from '../audio/player';
+import { audio, chime, click, playSounding, resumeAudio } from '../audio/player';
 import { byHorn } from '../music/instrumento';
 import { rewardNow } from '../state';
 import { store } from '../store';
-import { say } from '../speech';
+import { hush, say } from '../speech';
 import { inicio } from './inicio';
 
 const TEMPO = 72;
@@ -110,6 +110,19 @@ export function nivelRitmo(level: RhythmLevel): void {
   const latency = () => (audio().baseLatency || 0) + ((audio() as AudioContext & { outputLatency?: number }).outputLatency || 0);
 
   const pattern = () => level.patterns[pi];
+  /** Cada «ta» dura lo que su figura (un poco menos, para que se separen), y nunca es un chasquido. */
+  const playRhythm = (p: string[], t0: number) => {
+    let beat = 0;
+    for (const e of scoreOf(p).measures.flat()) {
+      if (e.note) playSounding(byHorn(69, 57), Math.max(0.22, Math.min(1.2, e.beats * BEAT * 0.8)), toAudio(t0 + beat * BEAT), 0.9);
+      beat += e.beats;
+    }
+  };
+  /** La voz del gato acapara el audio del iPad: se calla y se despierta el sonido antes de tocar. */
+  const ready = async () => {
+    hush();
+    await resumeAudio();
+  };
   const remember = () => savePlace(level.id, { pi, phase });
 
   let view: ScoreView | null = null;
@@ -154,8 +167,7 @@ export function nivelRitmo(level: RhythmLevel): void {
   }
   /** Que lo toque el gato, con la figura y su sílaba encendidas mientras suenan. */
   function catPlays(t0: number) {
-    const onsets = patternOnsets(pattern());
-    onsets.forEach((o) => playSounding(byHorn(69, 57), 0.16, toAudio(t0 + o * BEAT), 0.9));
+    playRhythm(pattern(), t0);
     noteAt.forEach(({ index, beat }) => later((t0 + beat * BEAT - now()) * 1000, () => view?.setCursor(index)));
     let at = 0;
     pattern().forEach((c, k) => {
@@ -187,8 +199,9 @@ export function nivelRitmo(level: RhythmLevel): void {
       pad.firstChild!.textContent = useMic ? '🎤' : '👏';
     };
     const startBtn = button('▶ Empezar', () => void run());
-    const hearBtn = button('🔊 Oírlo', () => {
+    const hearBtn = button('🔊 Oírlo', async () => {
       if (busy) return;
+      await ready();
       catPlays(now() + 0.15);
     }, 'claro peque');
     const skip = h('div', { class: 'opciones' });
@@ -215,6 +228,7 @@ export function nivelRitmo(level: RhythmLevel): void {
       startBtn.setAttribute('disabled', '');
       taps.length = 0;
       noteAt.forEach(({ index }) => view?.mark(index, ''));
+      await ready();
       let t = now() + 0.25;
       if (phase === 0) {
         tell('toca', 'Escucha', 'Así suena. Dilo con las sílabas.');
@@ -317,11 +331,11 @@ export function nivelRitmo(level: RhythmLevel): void {
     const chosen: string[] = [];
     const slots = h('div', { class: 'huecos' });
     paper.replaceChildren(h('div', { class: 'nombre-nota', style: 'font-size:30px;padding:8px' }, '🔊 ¿Qué ritmo suena?'), slots);
-    const hear = () => {
+    const hear = async () => {
       if (busy) return;
       busy = true;
-      const t = now() + 0.15;
-      patternOnsets(answer).forEach((o) => playSounding(byHorn(69, 57), 0.16, toAudio(t + o * BEAT), 0.9));
+      await ready();
+      playRhythm(answer, now() + 0.15);
       later((4 * BEAT + 0.3) * 1000, () => (busy = false));
     };
     const filled = () => chosen.reduce((s, c) => s + CELLS[c].beats, 0);
@@ -352,7 +366,7 @@ export function nivelRitmo(level: RhythmLevel): void {
       tell('animo', 'Casi', keep ? `Las ${keep === 1 ? 'primera está bien' : `${keep} primeras están bien`}. Escucha el resto.` : 'Escúchalo otra vez y prueba de nuevo.');
       later(600, () => {
         paint();
-        hear();
+        void hear();
       });
     };
     const cards = h('div', { class: 'opciones tarjetas-ritmo' }, ...pool.map((c) => {
@@ -372,7 +386,7 @@ export function nivelRitmo(level: RhythmLevel): void {
       paint();
     }, 'fantasma peque')));
     paint();
-    later(400, hear);
+    later(400, () => void hear());
   }
 
   function finish() {

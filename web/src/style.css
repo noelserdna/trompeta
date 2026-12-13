@@ -1055,8 +1055,13 @@ p {
 .silabas {
   display: flex;
   gap: 10px;
-  width: min(100%, 560px);
-  margin-left: auto;
+  width: 100%;
+  max-width: 640px;
+  padding: 0 4% 0 15%; /* debajo de las notas, no de la clave */
+}
+.ritmo + .cuenta-atras {
+  left: 28%;
+  top: 52%;
 }
 .silabas[hidden] {
   display: none;
@@ -1181,6 +1186,10 @@ p {
   filter: grayscale(1);
 }
 @media (orientation: portrait) {
+  .ritmo + .cuenta-atras {
+    left: 50%;
+    top: 30%;
+  }
   .ritmo {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
