@@ -6,7 +6,7 @@ import { micSupported, startClaps, stopClaps } from '../audio/listen';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { parseScore, type Score } from '../music/score';
 import { CELLS, RHYTHM_LEVELS, judgeTaps, onMiddleLine, patternOnsets, patternTokens, plainKey, type RhythmLevel } from '../music/rhythm';
-import { audio, chime, click, playSounding, resumeAudio } from '../audio/player';
+import { chime, playSequence, resumeAudio, type SeqItem } from '../audio/player';
 import { byHorn } from '../music/instrumento';
 import { rewardNow } from '../state';
 import { store } from '../store';
@@ -92,7 +92,10 @@ export function nivelRitmo(level: RhythmLevel): void {
     timers = [];
     count.textContent = '';
     stopClaps();
+    stopSound();
+    stopSound = () => undefined;
   };
+  let stopSound: () => void = () => undefined;
 
   const counter = h('span', { class: 'ritmo-cuenta' });
   const paper = h('div', { class: 'tarjeta papel' });
@@ -103,20 +106,27 @@ export function nivelRitmo(level: RhythmLevel): void {
   const root = screen(topBar(level.title, () => ritmo(), counter), h('div', { class: 'ritmo' }, paper, steps, msg, area), count);
   show(root, stopAll);
 
-  // El reloj de la pantalla no depende del audio: si el iPad tiene el sonido dormido, las luces y
-  // las palmadas siguen midiéndose bien. Los sonidos se programan traduciendo a su reloj.
+  // Todo se mide con el reloj de la pantalla. Cada sonido avisa de cuándo empieza a oírse de verdad
+  // (en Safari, con la vía de ficheros, tarda un rato variable), y las luces y las palmadas se cuentan
+  // desde ese momento: así se palmea con lo que se oye.
   const now = () => performance.now() / 1000;
-  const toAudio = (t: number) => audio().currentTime + Math.max(0, t - now());
-  const latency = () => (audio().baseLatency || 0) + ((audio() as AudioContext & { outputLatency?: number }).outputLatency || 0);
 
   const pattern = () => level.patterns[pi];
   /** Cada «ta» dura lo que su figura (un poco menos, para que se separen), y nunca es un chasquido. */
-  const playRhythm = (p: string[], t0: number) => {
+  const rhythmItems = (p: string[]): SeqItem[] => {
     let beat = 0;
+    const out: SeqItem[] = [];
     for (const e of scoreOf(p).measures.flat()) {
-      if (e.note) playSounding(byHorn(69, 57), Math.max(0.22, Math.min(1.2, e.beats * BEAT * 0.8)), toAudio(t0 + beat * BEAT), 0.9);
+      if (e.note) out.push({ at: beat * BEAT, midi: byHorn(69, 57), dur: Math.max(0.22, Math.min(1.2, e.beats * BEAT * 0.8)) });
       beat += e.beats;
     }
+    return out;
+  };
+  const sound = async (items: SeqItem[]) => {
+    stopSound();
+    const seq = await playSequence(items);
+    stopSound = seq.stop;
+    return seq.start;
   };
   /** La voz del gato acapara el audio del iPad: se calla y se despierta el sonido antes de tocar. */
   const ready = async () => {
@@ -165,9 +175,9 @@ export function nivelRitmo(level: RhythmLevel): void {
       count.textContent = '';
     });
   }
-  /** Que lo toque el gato, con la figura y su sílaba encendidas mientras suenan. */
-  function catPlays(t0: number) {
-    playRhythm(pattern(), t0);
+  /** Que lo toque el gato, con la figura y su sílaba encendidas mientras suenan. Devuelve cuándo empezó. */
+  async function catPlays(): Promise<number> {
+    const t0 = await sound(rhythmItems(pattern()));
     noteAt.forEach(({ index, beat }) => later((t0 + beat * BEAT - now()) * 1000, () => view?.setCursor(index)));
     let at = 0;
     pattern().forEach((c, k) => {
@@ -179,6 +189,7 @@ export function nivelRitmo(level: RhythmLevel): void {
       sylls.forEach((s) => s.classList.remove('on'));
     });
     lightsFrom(t0, 4, false);
+    return t0;
   }
 
   function clapStep() {
@@ -202,7 +213,7 @@ export function nivelRitmo(level: RhythmLevel): void {
     const hearBtn = button('🔊 Oírlo', async () => {
       if (busy) return;
       await ready();
-      catPlays(now() + 0.15);
+      await catPlays();
     }, 'claro peque');
     const skip = h('div', { class: 'opciones' });
     area.replaceChildren(pad, h('div', { class: 'opciones' }, startBtn, phase === 1 ? hearBtn : null), skip, ...(micBtn ? [micBtn] : []));
@@ -212,7 +223,7 @@ export function nivelRitmo(level: RhythmLevel): void {
     pressable(pad);
     const heard = (t: number) => {
       if (!recording) return;
-      taps.push(t - latency());
+      taps.push(t);
       pad.classList.remove('golpe');
       void pad.offsetWidth;
       pad.classList.add('golpe');
@@ -229,12 +240,11 @@ export function nivelRitmo(level: RhythmLevel): void {
       taps.length = 0;
       noteAt.forEach(({ index }) => view?.mark(index, ''));
       await ready();
-      let t = now() + 0.25;
       if (phase === 0) {
         tell('toca', 'Escucha', 'Así suena. Dilo con las sílabas.');
-        catPlays(t);
-        t += 4 * BEAT + 0.6;
-        await wait((t - now() - 0.1) * 1000);
+        const t0 = await catPlays();
+        await wait((t0 + 4 * BEAT + 0.4 - now()) * 1000);
+        if (!root.isConnected) return;
       }
       // El micrófono se abre después de que toque el gato: en el iPad abrirlo baja el volumen.
       if (useMic) {
@@ -246,15 +256,15 @@ export function nivelRitmo(level: RhythmLevel): void {
           aviso('No he podido abrir el micrófono. Palmea en la pantalla.');
         }
       }
-      t = Math.max(t, now() + 0.25);
       // Cuenta de 4 y, sin parar, el compás que palmea.
       tell('senala', '¡Prepárate!', 'Cuento 4 y palmeas tú.');
       // Con el micrófono, durante el compás solo hay luces: si no, oiría la claqueta como palmadas.
-      for (let b = 0; b < (useMic ? 4 : 8); b++) click(toAudio(t + b * BEAT), b % 4 === 0);
+      const clicks: SeqItem[] = Array.from({ length: useMic ? 4 : 8 }, (_, b) => ({ at: b * BEAT, click: b % 4 === 0 ? 'fuerte' : 'flojo' }));
+      const t = await sound(clicks);
       lightsFrom(t, 8, true);
       const start = t + 4 * BEAT;
       // Para las pruebas automáticas: cuándo toca cada palmada (reloj de la pantalla, en segundos).
-      document.body.dataset.palmas = JSON.stringify(patternOnsets(pattern()).map((o) => start + o * BEAT + latency()));
+      document.body.dataset.palmas = JSON.stringify(patternOnsets(pattern()).map((o) => start + o * BEAT));
       later((start - now()) * 1000 - 120, () => {
         recording = true;
         pad.classList.remove('apagada');
@@ -335,8 +345,8 @@ export function nivelRitmo(level: RhythmLevel): void {
       if (busy) return;
       busy = true;
       await ready();
-      playRhythm(answer, now() + 0.15);
-      later((4 * BEAT + 0.3) * 1000, () => (busy = false));
+      const t0 = await sound(rhythmItems(answer));
+      later((t0 + 4 * BEAT + 0.3 - now()) * 1000, () => (busy = false));
     };
     const filled = () => chosen.reduce((s, c) => s + CELLS[c].beats, 0);
     const paint = () => {

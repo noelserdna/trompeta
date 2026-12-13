@@ -2,7 +2,7 @@
 // La trompeta es trompeta; el bombardino, un trombón suavizado (scripts/sonidos-bombardino.sh).
 import { instrumentNow, type Instrument } from '../music/instrumento';
 import { frequency, soundingMidi } from '../music/notes';
-import { playFile, renderSample, renderTones, unlockFiles } from './fichero';
+import { playFile, playOnce, renderSample, renderTones, unlockFiles } from './fichero';
 
 /** Muestras de cada instrumento: letra del fichero, MIDI REAL de cada una y cuánto se puede estirar. */
 const BANKS = {
@@ -285,4 +285,52 @@ export function purr(): void {
   if (performance.now() - purrAt < 4700) return;
   purrAt = performance.now();
   void playCat('ronroneo', 1);
+}
+
+/** Algo que suena dentro de una secuencia: una nota (MIDI real) o un clic, `at` segundos tras el inicio. */
+export interface SeqItem {
+  at: number;
+  midi?: number;
+  dur?: number;
+  click?: 'fuerte' | 'flojo';
+}
+
+/**
+ * Toca una secuencia entera y devuelve cuándo empieza A OÍRSE, con el reloj de performance.now (s).
+ * Con Web Audio se programa con precisión y se suma el retraso de la salida; con la vía de ficheros
+ * se monta en un solo WAV y se mide cuándo arranca de verdad.
+ */
+export async function playSequence(items: SeqItem[], lead = 0.25): Promise<{ start: number; stop(): void }> {
+  const c = audio();
+  if (c.state !== 'running') await c.resume().catch(() => undefined);
+  if (mode !== 'fichero') {
+    const t0 = c.currentTime + lead;
+    const playing: Playing[] = [];
+    for (const it of items) {
+      if (it.click) click(t0 + it.at, it.click === 'fuerte');
+      else playing.push(playSounding(it.midi!, it.dur ?? 0.3, t0 + it.at, 0.9));
+    }
+    const out = (c.baseLatency || 0) + ((c as AudioContext & { outputLatency?: number }).outputLatency || 0);
+    return { start: performance.now() / 1000 + lead + out, stop: () => playing.forEach((p) => p.stop()) };
+  }
+  const { file, midis, reach } = bank();
+  const end = Math.max(...items.map((it) => it.at + (it.click ? 0.08 : (it.dur ?? 0.3)))) + 0.1;
+  const RATE = 24000;
+  const mix = new Float32Array(Math.ceil((end + lead) * RATE));
+  const add = (data: Float32Array, at: number) => {
+    const from = Math.round((at + lead) * RATE);
+    for (let i = 0; i < data.length && from + i < mix.length; i++) mix[from + i] += data[i];
+  };
+  for (const it of items) {
+    if (it.click) {
+      add(renderTones([{ hz: it.click === 'fuerte' ? 1500 : 1000, at: 0, dur: 0.06, gain: 0.35 }]), it.at);
+      continue;
+    }
+    const m = it.midi!;
+    const near = midis.filter((x) => buffers.has(file + x)).sort((a, b) => Math.abs(a - m) - Math.abs(b - m))[0];
+    add(near !== undefined && Math.abs(near - m) <= reach ? renderSample(buffers.get(file + near)!, Math.pow(2, (m - near) / 12), it.dur ?? 0.3, 0.8) : renderTones([{ hz: frequency(m), at: 0, dur: it.dur ?? 0.3, gain: 0.45 }]), it.at);
+  }
+  const once = playOnce(mix);
+  const begun = await once.started;
+  return { start: begun + lead, stop: once.stop };
 }

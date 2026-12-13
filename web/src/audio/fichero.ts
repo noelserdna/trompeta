@@ -90,3 +90,37 @@ export function playFile(key: string, render: () => Float32Array, delayMs: numbe
     ended,
   };
 }
+
+/**
+ * Toca de una vez un sonido ya montado y avisa de cuándo ha empezado a sonar de verdad (segundos de
+ * performance.now). Safari tarda un rato variable en arrancar un <audio>: sin medirlo, un ritmo que
+ * dependa de la claqueta se descuadra.
+ */
+export function playOnce(data: Float32Array): { started: Promise<number>; stop(): void } {
+  const url = URL.createObjectURL(toWav(data));
+  if (!pool.length) pool = Array.from({ length: POOL }, () => new Audio());
+  const el = pool[turn++ % pool.length];
+  el.onended = () => URL.revokeObjectURL(url);
+  el.src = url;
+  const now = () => performance.now() / 1000;
+  const asked = now();
+  const started = new Promise<number>((resolve) => {
+    let raf = 0;
+    const give = (t: number) => {
+      cancelAnimationFrame(raf);
+      resolve(t);
+    };
+    const watch = () => {
+      if (el.currentTime > 0) return give(now() - el.currentTime);
+      if (now() - asked > 2) return give(now()); // no ha dicho nada: mejor seguir que esperar siempre
+      raf = requestAnimationFrame(watch);
+    };
+    el.play().then(watch, () => give(now()));
+  });
+  return {
+    started,
+    stop() {
+      if (el.src === url) el.pause();
+    },
+  };
+}
