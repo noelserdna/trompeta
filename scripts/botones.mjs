@@ -95,7 +95,7 @@ for (const [label, name] of [['Mi gato', 'gato'], ['Mi cuaderno', 'cuaderno'], [
     await check('partitura · escucha');
   }
   if (name === 'ritmo') {
-    await page.locator('.fila-pieza').first().click();
+    await page.locator('[data-ritmo]').first().click();
     await check('ritmo · nivel');
   }
   await home();

@@ -176,7 +176,7 @@ await page.waitForSelector('.inicio');
 await press('.atajo:has-text("Ritmo")');
 await pause(400);
 await snap('ritmo-lista');
-await press('.fila-pieza:has-text("El pulso")');
+await press('[data-ritmo="r1"]');
 await pause(500);
 await snap('ritmo-nivel');
 await press('.barra-sup .btn-redondo');

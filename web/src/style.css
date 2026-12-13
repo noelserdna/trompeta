@@ -979,32 +979,213 @@ p {
 .ritmo {
   flex: 1;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  grid-template-areas: 'papel pasos' 'papel msg' 'papel manos';
+  align-items: start;
+  gap: 14px 22px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 12px;
 }
 .ritmo .papel {
-  width: min(100%, 760px);
-  padding: 10px 18px 14px;
+  grid-area: papel;
+  align-self: stretch;
+  grid-row: 1 / span 3;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  flex: none;
+  justify-content: center;
+  gap: 16px;
+  min-height: 0;
 }
-.ritmo .papel .partitura {
+.ritmo .papel .partitura,
+.ritmo .papel > svg {
+  width: 100%;
   max-width: 640px;
 }
+.ritmo .ritmo-pasos {
+  grid-area: pasos;
+  display: flex;
+  gap: 8px;
+  min-height: 64px;
+}
+.ritmo .ritmo-pasos .paso {
+  min-height: 64px;
+  padding: 8px 10px;
+  gap: 6px;
+  border-radius: 20px;
+}
+.ritmo .ritmo-pasos .paso .num {
+  width: 30px;
+  height: 30px;
+  font-size: 17px;
+  line-height: 30px;
+}
+.ritmo .ritmo-pasos .paso .icono {
+  font-size: 24px;
+}
+.ritmo .ritmo-pasos .paso b {
+  font-size: 18px;
+  line-height: 1.1;
+}
+.ritmo .enunciado {
+  grid-area: msg;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 96px;
+}
 .ritmo .manos {
+  grid-area: manos;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: flex-start;
+  gap: 16px;
   width: 100%;
+}
+.ritmo-cuenta {
+  font-size: 22px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+.silabas {
+  display: flex;
+  gap: 10px;
+  width: min(100%, 560px);
+  margin-left: auto;
+}
+.silabas[hidden] {
+  display: none;
+}
+.silaba {
+  min-width: 0;
+  padding: 8px 4px;
+  border-radius: 16px;
+  background: var(--crema-2);
+  color: var(--tinta);
+  font-size: 24px;
+  font-weight: 900;
+  text-align: center;
+  transition: background 0.1s, transform 0.1s;
+}
+.silaba.on {
+  background: var(--luna);
+  transform: scale(1.08);
+}
+.pulso.grande {
+  gap: 18px;
+}
+.pulso.grande i {
+  width: 52px;
+  height: 52px;
+  background: var(--crema-2);
+  color: var(--tinta-suave);
+  font-size: 22px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 52px;
+  text-align: center;
+  transition: transform 0.08s, background 0.08s;
+}
+.pulso.grande i.on {
+  background: var(--luna);
+  color: var(--tinta);
+}
+.palmas {
+  width: min(440px, 100%);
+  min-height: 170px;
+  border-radius: 44px;
+  background: var(--turquesa);
+  box-shadow: 0 9px 0 var(--turquesa-2);
+  color: var(--tinta);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 60px;
+  transition: opacity 0.2s, filter 0.2s;
+}
+.palmas span {
+  font-size: 28px;
+  font-weight: 900;
+}
+.palmas.apagada {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+.palmas.golpe {
+  animation: golpe 0.18s ease-out;
+}
+@keyframes golpe {
+  0% {
+    transform: scale(0.94);
+    background: #7be3d8;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.huecos {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  min-height: 150px;
+}
+.hueco {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--tinta);
+  font-size: 20px;
+  font-weight: 900;
+}
+.hueco svg {
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+}
+.hueco.vacio {
+  background: transparent;
+  border: 4px dashed rgba(27, 27, 47, 0.22);
+}
+.tarjetas-ritmo {
+  gap: 12px;
+}
+.tarjeta-ritmo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+  min-width: 150px;
+  font-size: 22px;
+}
+.tarjeta-ritmo svg {
+  width: 130px !important;
+  height: auto;
+}
+.pieza-card.cerrada {
+  opacity: 0.55;
+}
+.pieza-card.cerrada .muestra {
+  filter: grayscale(1);
+}
+@media (orientation: portrait) {
+  .ritmo {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'pasos' 'papel' 'msg' 'manos';
+  }
 }
 
 /* Casa del gato */
