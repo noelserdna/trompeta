@@ -16,6 +16,8 @@ export class Mic {
   private buf = new Float32Array(2048);
   private raf = 0;
   info: MicInfo | null = null;
+  /** Si se pone, recibe las muestras de cada fotograma y no se busca la nota (para las palmadas). */
+  onBuffer: ((buf: Float32Array, sampleRate: number, nowSec: number) => void) | null = null;
 
   get active(): boolean {
     return !!this.stream;
@@ -53,6 +55,11 @@ export class Mic {
     const loop = () => {
       if (!this.analyser) return;
       this.analyser.getFloatTimeDomainData(this.buf);
+      if (this.onBuffer) {
+        this.onBuffer(this.buf, c.sampleRate, performance.now() / 1000);
+        this.raf = requestAnimationFrame(loop);
+        return;
+      }
       let peak = 0;
       let sum = 0;
       for (let i = 0; i < this.buf.length; i++) {

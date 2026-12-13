@@ -1,5 +1,6 @@
 // Escuchar el instrumento: devuelve notas guardadas (escritas como para trompeta), ya mantenidas un rato.
 import { Mic } from './mic';
+import { ClapDetector } from './claps';
 import { NoteTracker } from './pitch';
 import { isEuph, transposition } from '../music/instrumento';
 
@@ -37,6 +38,26 @@ export async function startListening(onNote: (h: Heard) => void, onLevel?: (leve
 }
 
 export function stopListening(): void {
+  mic.onBuffer = null;
   if (mic.active) mic.stop();
   tracker = null;
 }
+
+/**
+ * Abre el micrófono para oír palmadas de verdad. `onClap` recibe el instante de cada una con el
+ * reloj de la pantalla (segundos de performance.now), ya descontado el retraso de la entrada.
+ */
+export async function startClaps(onClap: (t: number) => void): Promise<void> {
+  stopListening();
+  const det = new ClapDetector();
+  mic.onBuffer = (buf, sr, now) => det.push(buf, sr, now).forEach((t) => onClap(t - inputLatency()));
+  try {
+    await mic.start(() => undefined);
+  } catch (err) {
+    mic.onBuffer = null;
+    throw err;
+  }
+}
+const inputLatency = () => Number((mic.info?.settings as MediaTrackSettings & { latency?: number })?.latency) || 0.02;
+
+export const stopClaps = (): void => stopListening();

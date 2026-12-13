@@ -1,7 +1,8 @@
 // Carril de ritmo. Cada ritmo se trabaja en tres pasos: escuchar y repetir con las sílabas,
 // palmear sin ayuda y adivinar uno que suena. Lo hecho se recuerda aunque se salga a mitad.
 import { h, pressable, tap, wait } from '../ui/dom';
-import { button, cat, coin, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
+import { aviso, button, cat, coin, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
+import { micSupported, startClaps, stopClaps } from '../audio/listen';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { parseScore, type Score } from '../music/score';
 import { CELLS, RHYTHM_LEVELS, judgeTaps, onMiddleLine, patternOnsets, patternTokens, plainKey, type RhythmLevel } from '../music/rhythm';
@@ -35,6 +36,14 @@ const readPlace = (level: string): Place | null => {
   }
 };
 const savePlace = (level: string, p: Place | null) => (p ? localStorage.setItem(placeKey(level), JSON.stringify(p)) : localStorage.removeItem(placeKey(level)));
+
+/** Palmas de verdad (micrófono) o en la pantalla. Se recuerda en el dispositivo. */
+const MIC_KEY = 'trompeta.ritmo.micro';
+let useMic = micSupported() && localStorage.getItem(MIC_KEY) === '1';
+const setMic = (on: boolean) => {
+  useMic = on;
+  localStorage.setItem(MIC_KEY, on ? '1' : '0');
+};
 
 const scoreOf = (p: string[]): Score => parseScore({ id: 'r', title: 'Ritmo', subtitle: '', group: 'ritmo', key: plainKey(), time: [4, 4], tempo: TEMPO, score: patternTokens(p) });
 
@@ -82,6 +91,7 @@ export function nivelRitmo(level: RhythmLevel): void {
     timers.forEach(clearTimeout);
     timers = [];
     count.textContent = '';
+    stopClaps();
   };
 
   const counter = h('span', { class: 'ritmo-cuenta' });
@@ -164,24 +174,39 @@ export function nivelRitmo(level: RhythmLevel): void {
     paintSteps();
     drawPaper(phase === 0);
     tell(phase === 0 ? 'senala' : 'escucha', STEPS[phase].title, phase === 0 && pi === 0 ? `${level.intro} ${STEPS[0].help}` : STEPS[phase].help);
-    const pad = h('button', { class: 'palmas apagada', 'aria-label': 'Palmea aquí' }, '👏', h('span', {}, 'Aquí palmeas'));
+    const idleLabel = () => (useMic ? 'Palmea con las manos' : 'Aquí palmeas');
+    const pad = h('button', { class: 'palmas apagada', 'aria-label': 'Palmea aquí' }, '👏', h('span', {}, idleLabel()));
+    const micBtn = micSupported() ? button('', () => {
+      if (busy) return;
+      setMic(!useMic);
+      paintMic();
+    }, 'fantasma peque') : null;
+    const paintMic = () => {
+      micBtn?.replaceChildren(useMic ? '👆 Mejor en la pantalla' : '🎤 Palmas de verdad');
+      pad.querySelector('span')!.textContent = idleLabel();
+      pad.firstChild!.textContent = useMic ? '🎤' : '👏';
+    };
     const startBtn = button('▶ Empezar', () => void run());
     const hearBtn = button('🔊 Oírlo', () => {
       if (busy) return;
       catPlays(now() + 0.15);
     }, 'claro peque');
     const skip = h('div', { class: 'opciones' });
-    area.replaceChildren(pad, h('div', { class: 'opciones' }, startBtn, phase === 1 ? hearBtn : null), skip);
+    area.replaceChildren(pad, h('div', { class: 'opciones' }, startBtn, phase === 1 ? hearBtn : null), skip, ...(micBtn ? [micBtn] : []));
+    paintMic();
     const taps: number[] = [];
     let recording = false;
     pressable(pad);
-    pad.addEventListener('pointerdown', (ev) => {
-      ev.preventDefault();
+    const heard = (t: number) => {
       if (!recording) return;
-      taps.push(now() - latency());
+      taps.push(t - latency());
       pad.classList.remove('golpe');
       void pad.offsetWidth;
       pad.classList.add('golpe');
+    };
+    pad.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      heard(now());
     });
 
     async function run() {
@@ -197,9 +222,21 @@ export function nivelRitmo(level: RhythmLevel): void {
         t += 4 * BEAT + 0.6;
         await wait((t - now() - 0.1) * 1000);
       }
+      // El micrófono se abre después de que toque el gato: en el iPad abrirlo baja el volumen.
+      if (useMic) {
+        try {
+          await startClaps(heard);
+        } catch {
+          setMic(false);
+          paintMic();
+          aviso('No he podido abrir el micrófono. Palmea en la pantalla.');
+        }
+      }
+      t = Math.max(t, now() + 0.25);
       // Cuenta de 4 y, sin parar, el compás que palmea.
       tell('senala', '¡Prepárate!', 'Cuento 4 y palmeas tú.');
-      for (let b = 0; b < 8; b++) click(toAudio(t + b * BEAT), b % 4 === 0);
+      // Con el micrófono, durante el compás solo hay luces: si no, oiría la claqueta como palmadas.
+      for (let b = 0; b < (useMic ? 4 : 8); b++) click(toAudio(t + b * BEAT), b % 4 === 0);
       lightsFrom(t, 8, true);
       const start = t + 4 * BEAT;
       // Para las pruebas automáticas: cuándo toca cada palmada (reloj de la pantalla, en segundos).
@@ -207,15 +244,16 @@ export function nivelRitmo(level: RhythmLevel): void {
       later((start - now()) * 1000 - 120, () => {
         recording = true;
         pad.classList.remove('apagada');
-        pad.querySelector('span')!.textContent = '¡Palmea!';
-        tell('escucha', '¡Ahora tú!', phase === 0 ? 'Di las sílabas mientras palmeas.' : 'Mira las figuras.');
+        pad.querySelector('span')!.textContent = useMic ? '¡Te escucho!' : '¡Palmea!';
+        tell('escucha', '¡Ahora tú!', useMic ? 'Te escucho: palmea con las manos siguiendo las luces.' : phase === 0 ? 'Di las sílabas mientras palmeas.' : 'Mira las figuras.');
       });
       await wait((start + 4 * BEAT + 0.35 - now()) * 1000);
       if (!root.isConnected) return;
       recording = false;
       busy = false;
+      stopClaps();
       pad.classList.add('apagada');
-      pad.querySelector('span')!.textContent = 'Aquí palmeas';
+      pad.querySelector('span')!.textContent = idleLabel();
       startBtn.removeAttribute('disabled');
       judge(start);
     }
@@ -238,6 +276,12 @@ export function nivelRitmo(level: RhythmLevel): void {
         tries = 0;
         remember();
         later(1600, () => (phase === 2 ? dictado() : clapStep()));
+        return;
+      }
+      if (useMic && taps.length === 0) {
+        // El micrófono puede no oír: eso no cuenta como intento.
+        tell('animo', 'No te he oído', 'Palmea más fuerte o más cerca del iPad. También puedes palmear en la pantalla.');
+        startBtn.replaceChildren('↻ Otra vez');
         return;
       }
       tries++;
