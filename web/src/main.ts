@@ -48,8 +48,9 @@ async function boot(): Promise<void> {
     if ((err as { status?: number }).status === 429) return askCode('Demasiados intentos. Espera un minuto.');
     // Sin conexión: se sigue con lo guardado en el dispositivo.
   }
-  // En iPad y iPhone, la primera vez se elige la vía por la que de verdad se oyen las notas.
-  if (!soundChosen() && 'ongesturestart' in window && navigator.maxTouchPoints > 1) return sonido(() => void enter());
+  // En Safari (iPad, iPhone y Mac) la primera vez se elige la vía por la que de verdad se oyen las
+  // notas: Web Audio puede figurar en marcha y no oírse. Chrome no lo necesita.
+  if (!soundChosen() && ('ongesturestart' in window || 'audioSession' in navigator)) return sonido(() => void enter());
   return enter();
 }
 

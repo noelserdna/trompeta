@@ -52,7 +52,7 @@ export function sonido(done: () => void): void {
       round++;
       setSoundMode(before, false);
       report('ninguno');
-      msg.textContent = 'Sube el volumen del iPad mientras suena una nota, abre el Centro de control y comprueba que la campana no está tachada y que no hay auriculares ni altavoz Bluetooth conectados. Después, prueba otra vez.';
+      msg.textContent = 'Sube el volumen mientras suena una nota, en el iPad abre el Centro de control y comprueba que la campana no está tachada. Mira también que no haya auriculares ni altavoz Bluetooth conectados. Después, prueba otra vez.';
     }),
     click('Seguir sin elegir', 'fantasma peque', () => {
       round++;
