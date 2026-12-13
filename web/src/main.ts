@@ -114,4 +114,14 @@ window.addEventListener('hashchange', () => {
 
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') {
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+  // Al volver a la app se busca versión nueva; cuando llega, se recarga sin cortar una pregunta.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void navigator.serviceWorker.getRegistration().then((r) => r?.update()).catch(() => undefined);
+  });
+  let hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; }
+    const reloadWhenFree = () => (document.querySelector('.progreso') ? setTimeout(reloadWhenFree, 2000) : location.reload());
+    reloadWhenFree();
+  });
 }
