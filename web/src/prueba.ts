@@ -8,10 +8,23 @@ import { audio, playWritten, unlockAudio, loadSamples, click } from './audio/pla
 import { Mic } from './audio/mic';
 import { NoteTracker } from './audio/pitch';
 import { displayName, fromMidi } from './music/notes';
-import { transposition } from './music/instrumento';
+import { isEuph, setInstrument, transposition, type Clef, type Instrument } from './music/instrumento';
 import { valvesForMidi, valvesLabel } from './music/fingerings';
 
 captureCodeFromUrl();
+
+// Usa el instrumento y la clave de la cuenta abierta en la app, para que las notas se llamen igual
+// que en «Toco libre» y en las sesiones.
+const cuenta = (() => {
+  try {
+    const id = localStorage.getItem('trompeta.perfil');
+    const all = JSON.parse(localStorage.getItem('trompeta.perfiles') ?? '[]') as { id: string; nick: string; instrument?: Instrument; clef?: Clef }[];
+    return all.find((p) => p.id === id) ?? null;
+  } catch {
+    return null;
+  }
+})();
+setInstrument(cuenta?.instrument, cuenta?.clef);
 
 const report: Record<string, unknown> = {
   ua: navigator.userAgent,
@@ -113,7 +126,7 @@ async function startMic() {
       } else if (!r) {
         big.textContent = '—';
       }
-    });
+    }, isEuph() ? 'grave' : 'normal');
     micInfo.textContent = JSON.stringify(info, null, 1);
     report.mic = info;
     detail.textContent = 'Escuchando… toca una nota larga.';
@@ -244,6 +257,7 @@ const enviar = card(
 
 app.append(
   h('h1', { style: 'font-size:32px' }, 'Prueba del iPad'),
+  h('p', { style: 'font-size:18px;font-weight:700' }, cuenta ? `Cuenta: ${cuenta.nick} · ${isEuph() ? `bombardino, clave de ${cuenta.clef ?? 'sol'}` : 'trompeta'}` : 'Sin cuenta abierta: las notas se nombran como en la trompeta.'),
   h('p', { style: 'font-size:18px;opacity:.85' }, 'Cinco comprobaciones rápidas con Laura y su trompeta. Hazla una vez en Safari y otra con la app instalada en la pantalla de inicio.'),
   sonido, microfono, grabar, pistones, enviar,
 );
