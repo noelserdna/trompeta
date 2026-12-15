@@ -27,6 +27,7 @@ export interface Score {
   tempo: number;
   measures: Ev[][];
   sections?: ScoreSection[];
+  instrument?: 'trompeta' | 'bombardino'; // sin valor = para los dos
 }
 export interface ScoreSource {
   id: string;
@@ -38,6 +39,7 @@ export interface ScoreSource {
   tempo: number;
   score: string;
   sections?: ScoreSection[];
+  instrument?: 'trompeta' | 'bombardino'; // sin valor = para los dos
 }
 
 const BASE_BEATS: Record<BaseDur, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
