@@ -1,6 +1,6 @@
 // Carril de ritmo: independiente de las notas, siempre sobre una sola nota.
 // Cada «celda» es lo que cabe en uno o varios pulsos, con su sílaba rítmica.
-import { clefNow } from './instrumento';
+import { clefNow, concertNames } from './instrumento';
 
 export interface Cell {
   id: string;
@@ -47,9 +47,9 @@ export const RHYTHM_LEVELS: RhythmLevel[] = [
 ];
 
 /** La tercera línea: Si en clave de sol; en clave de fa es Re, que se guarda como Mi. */
-export const onMiddleLine = (tokens: string) => (clefNow() === 'fa' ? tokens.replaceAll(N, 'Mi4') : tokens);
+export const onMiddleLine = (tokens: string) => (clefNow() === 'fa' ? tokens.replaceAll(N, 'Mi4') : clefNow() === 'faSib' ? tokens.replaceAll(N, 'Re4') : tokens);
 /** Armadura que deja el pentagrama limpio en cada clave. */
-export const plainKey = () => (clefNow() === 'fa' ? 2 : 0);
+export const plainKey = () => (concertNames() ? 2 : 0);
 export const patternTokens = (p: string[]) => onMiddleLine(p.map((c) => CELLS[c].tokens).join(' '));
 export const patternOnsets = (p: string[]): number[] => {
   const out: number[] = [];

@@ -8,7 +8,7 @@ import { audio, playWritten, unlockAudio, loadSamples, click } from './audio/pla
 import { Mic } from './audio/mic';
 import { NoteTracker } from './audio/pitch';
 import { displayName, fromMidi } from './music/notes';
-import { isEuph, setInstrument, transposition, type Clef, type Instrument } from './music/instrumento';
+import { clefLabel, isEuph, setInstrument, transposition, type Clef, type Instrument } from './music/instrumento';
 import { valvesForMidi, valvesLabel } from './music/fingerings';
 
 captureCodeFromUrl();
@@ -261,7 +261,7 @@ const enviar = card(
 
 app.append(
   h('h1', { style: 'font-size:32px' }, 'Prueba del iPad'),
-  h('p', { style: 'font-size:18px;font-weight:700' }, cuenta ? `Cuenta: ${cuenta.nick} · ${isEuph() ? `bombardino, clave de ${cuenta.clef ?? 'sol'}` : 'trompeta'}` : 'Sin cuenta abierta: las notas se nombran como en la trompeta.'),
+  h('p', { style: 'font-size:18px;font-weight:700' }, cuenta ? `Cuenta: ${cuenta.nick} · ${isEuph() ? `bombardino, ${clefLabel()}` : 'trompeta'}` : 'Sin cuenta abierta: las notas se nombran como en la trompeta.'),
   h('p', { style: 'font-size:18px;opacity:.85' }, 'Cinco comprobaciones rápidas con Laura y su trompeta. Hazla una vez en Safari y otra con la app instalada en la pantalla de inicio.'),
   sonido, microfono, grabar, pistones, enviar,
 );

@@ -1,6 +1,6 @@
 // Modelo de partitura: lo mínimo para los ejercicios del profesor y las piezas de la banda.
 import { parseNote, shown, type Accidental, type Note } from './notes';
-import { clefNow } from './instrumento';
+import { clefNow, concertNames } from './instrumento';
 
 export type BaseDur = 'w' | 'h' | 'q' | 'e' | 's';
 export interface Ev {
@@ -69,7 +69,7 @@ export function badMeasures(score: Score): number[] {
 const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // Fa Do Sol Re La Mi Si
 
 /** Armadura que se ve: en clave de fa, dos sostenidos menos (o dos bemoles más). Negativa = bemoles. */
-export const shownKey = (sharps: number): number => (clefNow() === 'fa' ? sharps - 2 : sharps);
+export const shownKey = (sharps: number): number => (concertNames() ? sharps - 2 : sharps);
 
 /** Alteración de cada letra según la armadura que se ve (positiva, sostenidos; negativa, bemoles). */
 export function keyAccidentals(key: number): number[] {

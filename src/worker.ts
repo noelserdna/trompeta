@@ -53,7 +53,7 @@ export default {
         if (!b.id || !ID.test(b.id) || !nick) return json({ error: 'datos' }, 400);
         // Una versión antigua de la app no los manda: entonces no se tocan.
         const instrument = b.instrument === 'bombardino' || b.instrument === 'trompeta' ? b.instrument : null;
-        const clef = b.clef === 'fa' || b.clef === 'sol' ? b.clef : null;
+        const clef = b.clef === 'fa' || b.clef === 'faSib' || b.clef === 'sol' ? b.clef : null;
         const fur = b.fur === 'naranja' || b.fur === 'negro' ? b.fur : null;
         await env.DB.prepare(
           `INSERT INTO profiles (id, nick, avatar, created_at, instrument, clef, fur) VALUES (?1, ?2, ?3, ?4, COALESCE(?5, 'trompeta'), COALESCE(?6, 'sol'), COALESCE(?7, 'negro'))

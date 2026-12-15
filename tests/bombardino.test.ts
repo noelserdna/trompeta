@@ -134,3 +134,21 @@ describe('micrófono con notas graves', () => {
     }
   });
 });
+
+describe('clave de fa en Si♭', () => {
+  afterEach(() => setInstrument());
+  it('nombra como la trompeta y dibuja en clave de fa una octava más abajo', () => {
+    setInstrument('bombardino', 'faSib');
+    // Sin pistones: Do4 guardado, suena Si♭2, se ve Do3 (segundo espacio de la clave de fa).
+    const c = parseNote('Do4');
+    expect(displayName(c)).toBe('Do');
+    expect(soundingMidi(c)).toBe(46);
+    expect(midi(shown(c))).toBe(48);
+    expect(staffStep(c)).toBe(3);
+    // Fa4 guardado: cuarta línea, donde abrazan los puntitos.
+    expect(staffStep(parseNote('Fa4'))).toBe(6);
+    expect(noteId(fromShown(shown(parseNote('Fa#4'))))).toBe(noteId(parseNote('Fa#4')));
+    expect(valvesLabel(valvesFor(parseNote('Mi4')))).toBe(valvesLabel(valvesFor(parseNote('Mi4'))));
+    expect(shownKey(1)).toBe(1);
+  });
+});

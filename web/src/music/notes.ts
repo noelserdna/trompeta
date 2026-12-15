@@ -1,6 +1,6 @@
 // Notas ESCRITAS para trompeta en Si♭. Do4 escrito = MIDI 60 y suena un tono por debajo (Si♭3).
 // Con bombardino en clave de fa, lo que se ve y se nombra es la nota traducida (ver `shown`).
-import { clefNow, transposition } from './instrumento';
+import { bassStaff, clefNow, transposition } from './instrumento';
 
 export type Accidental = -2 | -1 | 0 | 1 | 2; // los dobles solo salen al traducir una respuesta equivocada
 
@@ -61,6 +61,7 @@ function ninth(n: Note, dir: -1 | 1): Note {
  */
 export function shown(n: Note): Note {
   if (clefNow() === 'sol') return n;
+  if (clefNow() === 'faSib') return { ...n, octave: n.octave - 1 };
   const out = ninth(n, -1);
   const odd = Math.abs(out.acc) > 1 || (out.acc === -1 && (out.letter === 0 || out.letter === 3)) || (out.acc === 1 && (out.letter === 2 || out.letter === 6));
   return odd && !n.exact ? fromMidi(midi(out)) : out;
@@ -68,11 +69,13 @@ export function shown(n: Note): Note {
 
 /** Al revés: de la nota que ha elegido en pantalla a la nota guardada. */
 export function fromShown(n: Note): Note {
-  return clefNow() === 'sol' ? n : { ...ninth(n, 1), exact: true };
+  if (clefNow() === 'sol') return n;
+  if (clefNow() === 'faSib') return { ...n, octave: n.octave + 1 };
+  return { ...ninth(n, 1), exact: true };
 }
 
 /** Primera línea del pentagrama, contada en pasos: Mi4 en clave de sol, Sol2 en clave de fa. */
-const bottomLine = () => (clefNow() === 'sol' ? 4 * 7 + 2 : 2 * 7 + 4);
+const bottomLine = () => (bassStaff() ? 2 * 7 + 4 : 4 * 7 + 2);
 
 /** Posición en el pentagrama en pasos diatónicos: 0 = primera línea, 8 = quinta línea. */
 export function staffStep(n: Note): number {

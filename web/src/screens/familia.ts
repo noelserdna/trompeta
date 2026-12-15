@@ -11,7 +11,13 @@ import { loadPieces } from '../pieces';
 import { renderScore } from '../ui/staff';
 import { fullName, nameOf, teacherLabel, valvesTag } from '../games/words';
 import { displayName, midi, noteId, parseNote } from '../music/notes';
-import { clefNow, isEuph, teacher, theHorn } from '../music/instrumento';
+import { clefLabel, clefNow, concertNames, isEuph, teacher, theHorn, type Clef } from '../music/instrumento';
+
+const CLEF_HELP: Record<Clef, string> = {
+  fa: 'Se escribe la nota que suena: sin pistones es Si♭ o Fa.',
+  faSib: 'Clave de fa, pero se nombra como la trompeta: sin pistones es Do o Sol.',
+  sol: 'Se lee como la trompeta, en clave de sol.',
+};
 import { a4, setA4 } from '../audio/listen';
 import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
@@ -242,12 +248,13 @@ async function panel(): Promise<void> {
         void panel();
       }, 'claro peque'),
       isEuph()
-        ? button(`Partituras en clave de ${clefNow()}`, async () => {
-            const to = clefNow() === 'fa' ? 'sol' : 'fa';
-            if (!confirm(`¿Cambiar a clave de ${to}? Leer y escribir las notas empezará de nuevo. Los pistones y las monedas se conservan.`)) return;
+        ? button(`Partituras en ${clefLabel()}`, async () => {
+            // Va pasando por las tres: clave de fa → clave de fa en Si♭ → clave de sol → …
+            const to: Clef = clefNow() === 'fa' ? 'faSib' : clefNow() === 'faSib' ? 'sol' : 'fa';
+            if (!confirm(`¿Cambiar a ${clefLabel(to)}? ${CLEF_HELP[to]} Leer y escribir las notas empezará de nuevo. Los pistones y las monedas se conservan.`)) return;
             const ok = await store.changeClef(to).then(() => true, () => false);
             await panel();
-            aviso(ok ? `Ahora lee en clave de ${to} ✓` : 'Hace falta conexión para cambiar la clave');
+            aviso(ok ? `Ahora lee en ${clefLabel(to)} ✓` : 'Hace falta conexión para cambiar la clave');
           }, 'claro peque')
         : null,
       button('Prueba de sonido', () => sonido(() => void inicio()), 'claro peque'),
@@ -332,7 +339,7 @@ async function hoja(): Promise<void> {
   const okInput = h('input', { type: 'number', class: 'campo', style: 'width:110px;font-size:20px', min: 0, max: 26, placeholder: '0–26' });
   const page = h('div', { class: 'mayores', style: 'flex:1;min-height:0' },
     h('section', { class: 'tarjeta' },
-      h('h2', {}, clefNow() === 'fa' ? 'Escala cromática de Si♭ a Si♭' : 'Escala cromática de Do a Do'),
+      h('h2', {}, concertNames() ? 'Escala cromática de Si♭ a Si♭' : 'Escala cromática de Do a Do'),
       h('p', {}, 'Escribe la escala subiendo (con sostenidos) y bajando (con bemoles). Debajo de cada nota, sus pistones. Nombre: ____________   Fecha: ________'),
       blank,
       solution,

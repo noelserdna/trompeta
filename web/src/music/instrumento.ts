@@ -5,17 +5,28 @@
 // progreso y las digitaciones son comunes; solo cambia lo que se ve en el papel (clave de fa) y la
 // altura a la que suena (una octava más grave que la trompeta).
 export type Instrument = 'trompeta' | 'bombardino';
-export type Clef = 'sol' | 'fa';
+/**
+ * sol: clave de sol en Si♭ (como la trompeta). fa: clave de fa en Do, se escribe la nota que suena.
+ * faSib: clave de fa en Si♭, transpositora: se escribe y se nombra como la trompeta, una octava más
+ * abajo en el papel (Do sin pistones suena Si♭), como en muchas bandas.
+ */
+export type Clef = 'sol' | 'fa' | 'faSib';
 
 let instrument: Instrument = 'trompeta';
 let clef: Clef = 'sol';
 
 export function setInstrument(i: Instrument = 'trompeta', c: Clef = 'sol'): void {
   instrument = i === 'bombardino' ? 'bombardino' : 'trompeta';
-  clef = instrument === 'bombardino' && c === 'fa' ? 'fa' : 'sol'; // la trompeta no se lee en clave de fa
+  clef = instrument === 'bombardino' && (c === 'fa' || c === 'faSib') ? c : 'sol'; // la trompeta no se lee en clave de fa
 }
 export const instrumentNow = (): Instrument => instrument;
 export const clefNow = (): Clef => clef;
+/** Pentagrama con clave de fa (en Do o en Si♭). */
+export const bassStaff = (): boolean => clef !== 'sol';
+/** Se escribe la nota que suena (clave de fa en Do): cambian los nombres respecto a la trompeta. */
+export const concertNames = (): boolean => clef === 'fa';
+/** Cómo se dice la clave a un mayor. */
+export const clefLabel = (c: Clef = clef): string => (c === 'fa' ? 'clave de fa' : c === 'faSib' ? 'clave de fa en Si♭' : 'clave de sol');
 export const isEuph = (): boolean => instrument === 'bombardino';
 
 /** Semitonos entre la nota guardada y la que suena. */

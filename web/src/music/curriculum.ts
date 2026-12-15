@@ -123,7 +123,7 @@ const ORIGINAL = LEVELS.map((l) => ({ ...l }));
 
 /** Pone el mapa en la clave de la cuenta. Hay que llamarla al cambiar de instrumento. */
 export function tuneLevels(): void {
-  LEVELS.forEach((l, i) => Object.assign(l, { intro: undefined }, ORIGINAL[i], clefNow() === 'fa' && IN_BASS[l.id] ? { intro: undefined, ...IN_BASS[l.id] } : {}));
+  LEVELS.forEach((l, i) => Object.assign(l, { intro: undefined }, ORIGINAL[i], clefNow() === 'fa' && IN_BASS[l.id] ? { intro: undefined, ...IN_BASS[l.id] } : clefNow() === 'faSib' && l.id === '1-1' ? { intro: 'Los dos puntitos de la clave de fa abrazan la cuarta línea. Ahí vive Fa.' } : {}));
 }
 
 export const levelById = (id: string) => LEVELS.find((l) => l.id === id);

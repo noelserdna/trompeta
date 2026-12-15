@@ -1,10 +1,10 @@
 // Recorrido completo de la app en Chrome a tamaño de iPad, con capturas.
-// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas [trompeta|bombardino] [negro|naranja]
+// Uso: node scripts/e2e.mjs URL_BASE CODIGO carpeta_capturas [trompeta|bombardino] [negro|naranja] [fa|faSib|sol]
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
-const [base, code, out, instrument = 'trompeta', fur = 'negro'] = process.argv.slice(2);
-const clef = instrument === 'bombardino' ? 'fa' : 'sol';
+const [base, code, out, instrument = 'trompeta', fur = 'negro', clefArg] = process.argv.slice(2);
+const clef = instrument === 'bombardino' ? clefArg ?? 'fa' : 'sol';
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 1, hasTouch: true, permissions: ['microphone'] });
@@ -45,6 +45,21 @@ await snap('gato');
 await press(`[data-gato="${fur}"]`);
 await page.waitForSelector('.inicio');
 await pause(500);
+if (instrument === 'bombardino' && clef !== 'fa') {
+  // La cuenta se crea en clave de fa; se cambia como lo haría un mayor y se vuelve a entrar.
+  await page.evaluate(async (c) => {
+    const id = localStorage.getItem('trompeta.perfil');
+    const all = JSON.parse(localStorage.getItem('trompeta.perfiles'));
+    const p = { ...all.find((x) => x.id === id), clef: c };
+    await fetch('/api/profiles', { method: 'POST', headers: { 'content-type': 'application/json', 'x-familia': localStorage.getItem('trompeta.codigo') ?? '' }, body: JSON.stringify(p) });
+    localStorage.setItem('trompeta.perfiles', JSON.stringify(all.map((x) => (x.id === id ? p : x))));
+  }, clef);
+  await page.reload();
+  await page.waitForSelector('.inicio, .perfiles');
+  if (await page.locator('.perfiles').count()) await press('.perfil:has-text("Prueba")');
+  await page.waitForSelector('.inicio');
+  await pause(500);
+}
 await snap('inicio');
 
 // Primera sesión

@@ -1,7 +1,7 @@
 // Pentagrama en SVG. Dos usos: una nota suelta y grande (preguntas) y una partitura con cursor.
 import { GLYPHS } from './glyphs';
 import { svg } from './dom';
-import { clefNow } from '../music/instrumento';
+import { bassStaff } from '../music/instrumento';
 import { ledgerSteps, shown, staffStep, type Accidental, type Note } from '../music/notes';
 import { keyForMeasure, shownAccidentals, shownKey, type Ev, type Score } from '../music/score';
 
@@ -20,14 +20,14 @@ function staffLines(x1: number, x2: number, yBottom: number, s: number, width = 
 const SHARP_KEY_STEPS = [8, 5, 9, 6, 3, 7, 4]; // Fa♯ Do♯ Sol♯ Re♯…
 const FLAT_KEY_STEPS = [4, 7, 3, 6, 2, 5, 1]; // Si♭ Mi♭ La♭ Re♭…
 /** Línea a la que da nombre la clave: la segunda (Sol) o la cuarta (Fa). */
-const clefStep = () => (clefNow() === 'fa' ? 6 : 2);
-const drawClef = (x: number, yBottom: number, s: number) => glyph(clefNow() === 'fa' ? 'clefF' : 'clef', x, yBottom - (clefStep() * s) / 2, s);
+const clefStep = () => (bassStaff() ? 6 : 2);
+const drawClef = (x: number, yBottom: number, s: number) => glyph(bassStaff() ? 'clefF' : 'clef', x, yBottom - (clefStep() * s) / 2, s);
 
 /** Dibuja la armadura de una tonalidad guardada (en sostenidos de trompeta) tal como se lee. */
 function drawKey(g: SVGElement, x: number, yBottom: number, s: number, sharps: number): number {
   const key = shownKey(sharps);
   const steps = key > 0 ? SHARP_KEY_STEPS : FLAT_KEY_STEPS;
-  const down = clefNow() === 'fa' ? 2 : 0;
+  const down = bassStaff() ? 2 : 0;
   const n = Math.abs(key);
   for (let i = 0; i < n; i++) g.append(glyph(key > 0 ? 'sharp' : 'flat', x + i * s * 1.05, yBottom - ((steps[i] - down) * s) / 2, s));
   return n ? n * s * 1.05 + s * 0.5 : 0;
@@ -78,7 +78,7 @@ export function renderNotes(opts: SingleOptions): SingleStaff {
 
   if (opts.labels) {
     // Líneas a un lado y espacios al otro, para que los nombres no se pisen.
-    const names = clefNow() === 'fa' ? ['Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa', 'Sol', 'La'] : ['Mi', 'Fa', 'Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa'];
+    const names = bassStaff() ? ['Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa', 'Sol', 'La'] : ['Mi', 'Fa', 'Sol', 'La', 'Si', 'Do', 'Re', 'Mi', 'Fa'];
     names.forEach((n, i) => {
       const line = i % 2 === 0;
       const t = svg('text', { x: width - (line ? 12 : 46), y: yOf(i) + 5.5, 'text-anchor': 'end', 'font-size': 15, 'font-weight': 800, fill: line ? '#c26a00' : '#1f8a80' });
@@ -87,7 +87,7 @@ export function renderNotes(opts: SingleOptions): SingleStaff {
     });
   }
   if (opts.guides) {
-    el.append(svg('circle', { cx: 14 + s * (clefNow() === 'fa' ? 0.4 : 1.05), cy: yOf(clefStep()), r: s * 0.36, fill: 'none', stroke: '#2ec4b6', 'stroke-width': 3, opacity: 0.9 }));
+    el.append(svg('circle', { cx: 14 + s * (bassStaff() ? 0.4 : 1.05), cy: yOf(clefStep()), r: s * 0.36, fill: 'none', stroke: '#2ec4b6', 'stroke-width': 3, opacity: 0.9 }));
   }
 
   notes.forEach((n, i) => {
