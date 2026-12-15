@@ -21,7 +21,7 @@ const CLEF_HELP: Record<Clef, string> = {
 import { a4, setA4 } from '../audio/listen';
 import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
-import { sonido } from './sonido';
+import { ajustar } from './ajustar';
 import { perfiles } from './perfiles';
 
 const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
@@ -52,7 +52,7 @@ export function familia(): void {
  * Desplazamiento con el dedo hecho a mano, con inercia. Solo actúa si Safari deja cancelar el gesto
  * (es decir, si no lo está desplazando él): así la pantalla baja aunque el desplazamiento nativo falle.
  */
-function dragScroll(el: HTMLElement): void {
+export function dragScroll(el: HTMLElement): void {
   let y = 0;
   let moved = false;
   let v = 0;
@@ -111,7 +111,7 @@ function summary(st: State) {
 
 const SKILL_WORD: Record<string, string> = { leer: 'leerla', pistones: 'sus pistones', colocar: 'escribirla' };
 
-async function panel(): Promise<void> {
+export async function panel(): Promise<void> {
   const p = store.profile!;
   await store.pull();
   const st = store.state;
@@ -257,8 +257,7 @@ async function panel(): Promise<void> {
             aviso(ok ? `Ahora lee en ${clefLabel(to)} ✓` : 'Hace falta conexión para cambiar la clave');
           }, 'claro peque')
         : null,
-      button('Prueba de sonido', () => sonido(() => void inicio()), 'claro peque'),
-      button('Prueba del iPad', () => (location.href = '/prueba'), 'claro peque'),
+      button('🛠️ Ajustar el iPad', () => ajustar(), 'peque'),
     ),
     h('p', { style: 'margin-top:12px' }, 'Para usar la app en otro dispositivo, abre allí este enlace una vez (lleva el código de familia; no lo compartas fuera de casa):'),
     h('pre', { style: 'white-space:pre-wrap;word-break:break-all;font-size:15px;background:var(--crema-2);padding:12px;border-radius:12px;margin:8px 0' }, link),

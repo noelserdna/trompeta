@@ -1869,3 +1869,11 @@ img.tocable.pulsado {
   font-size: clamp(14px, 1.45vw, 18px);
   white-space: nowrap;
 }
+
+/* Ajustar el iPad */
+.ajustar .medidor { height: 12px; border-radius: 6px; background: var(--crema-2); overflow: hidden; margin: 8px 0; max-width: 420px; }
+.ajustar .medidor i { display: block; height: 100%; width: 0; background: #2ec4b6; transition: width 0.08s; }
+.ajustar .nota-ajuste { font-size: 40px; font-weight: 800; margin: 6px 0; min-height: 50px; }
+.ajustar .estado-ajuste { font-weight: 700; opacity: 0.8; }
+.ajustar .estado-ajuste.hecho { color: #1f8a80; opacity: 1; }
+.ajustar .pistones { max-width: 420px; margin: 8px 0; }

@@ -109,6 +109,9 @@ const [x, y] = (await page.locator('.centro-col h2').innerText()).match(/\d+/g).
 await page.locator(`.centro-col .btn:text-is("${x * y}")`).click();
 await page.waitForSelector('.mayores section');
 await check('mayores');
+await page.locator('.btn:has-text("Ajustar el iPad")').click();
+await page.waitForSelector('.ajustar');
+await check('ajustar el iPad');
 await ctx.request.delete(`${base}/api/profiles/${id}`, { headers: H });
 console.log(`${checked} botones revisados. Problemas:`, problems.length ? problems : 'ninguno');
 await browser.close();
