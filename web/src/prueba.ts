@@ -115,7 +115,7 @@ async function startMic() {
       if (stable) {
         const written = stable.midi + transposition();
         const inRange = written >= 54 && written <= 84;
-        const name = displayName(fromMidi(written)) + (written < 60 ? ' grave' : written >= 72 ? ' agudo' : '');
+        const name = label(written);
         big.textContent = name;
         detail.textContent = `${stable.cents > 0 ? '+' : ''}${stable.cents.toFixed(0)} cents · pistones ${inRange ? valvesLabel(valvesForMidi(written)) : '—'} · claridad ${stable.clarity.toFixed(2)}`;
         lastStable = name;
@@ -161,8 +161,12 @@ const microfono = card(
 );
 
 // 3. Grabar las notas de Laura -------------------------------------------
-const TARGETS: [string, number][] = [['Sol', 67], ['Fa', 65], ['Mi', 64], ['Re', 62], ['Do', 60]];
-const recState = h('p', { class: 'dato' }, 'Con el micrófono abierto, pulsa una nota y que Laura la toque 4 segundos.');
+/** Nombre de una nota guardada tal como la lee la cuenta abierta (en clave de fa, la nota que suena). */
+function label(written: number): string {
+  return displayName(fromMidi(written)) + (written < 60 ? ' grave' : written >= 72 ? ' agudo' : '');
+}
+const TARGETS: [string, number][] = [67, 65, 64, 62, 60].map((m) => [label(m), m]);
+const recState = h('p', { class: 'dato' }, 'Con el micrófono abierto, pulsa una nota y que la toque 4 segundos.');
 async function record(name: string, written: number) {
   if (!mic.active) await startMic();
   if (!mic.active) return;
