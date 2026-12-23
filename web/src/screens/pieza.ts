@@ -86,6 +86,7 @@ export function pieza(opts: PieceOptions): void {
 
   function complete(step: PieceStep) {
     let won = 0;
+    const finishedNow = !finished.has(step);
     if (!finished.has(step)) {
       finished.add(step);
       const secs = Math.round((Date.now() - started) / 1000);
@@ -105,6 +106,7 @@ export function pieza(opts: PieceOptions): void {
     const small = next ? `Ahora: ${next.name.toLowerCase()}.` : 'Ya has hecho todos los pasos. ¡Esta pieza es tuya!';
     tell('celebra', text, small);
     if (won) status.append(h('div', { class: 'premio chico' }, `+${won} `, coin()));
+    else if (step !== 'oir' && finishedNow) status.append(h('div', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'));
     say(`${text} ${small}`);
     paintSteps();
   }

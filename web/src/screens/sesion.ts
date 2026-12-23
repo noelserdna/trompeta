@@ -529,7 +529,7 @@ export function sesion(opts: SessionOptions): void {
         cat(tired ? 'duerme' : 'saluda', 220),
         h('h1', {}, tired ? 'Ya está por hoy' : text),
         h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? `Eso es lo que más enseña: ${theHorn()} en las manos.` : `La próxima vez, con ${theHorn()}.`),
-        won ? h('div', { class: 'premio' }, `+${won} `, coin(), h('small', {}, 'para tu gato')) : null,
+        won ? h('div', { class: 'premio' }, `+${won} `, coin(), h('small', {}, 'para tu gato')) : h('p', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'),
         h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),
     );

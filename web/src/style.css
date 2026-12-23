@@ -1948,3 +1948,12 @@ img.tocable.pulsado {
 .aviso-visita {
   background: var(--crema);
 }
+
+/* Sin monedas porque ya se ha cobrado lo del día: se dice con calma, no como un fallo. */
+.hucha-llena {
+  margin: 0.4rem 0;
+  font-size: 1.05rem;
+  color: inherit;
+  opacity: 0.85;
+  text-align: center;
+}

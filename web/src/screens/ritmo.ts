@@ -412,7 +412,7 @@ export function nivelRitmo(level: RhythmLevel): void {
     steps.replaceChildren();
     msg.replaceChildren();
     paper.replaceChildren(h('div', { class: 'centro-col' }, cat('celebra', 150), h('h1', {}, '¡Lo tienes!'),
-      won ? h('p', { class: 'premio chico' }, coin(), ` +${won}`) : null));
+      won ? h('p', { class: 'premio chico' }, coin(), ` +${won}`) : h('p', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!')));
     area.replaceChildren(h('div', { class: 'opciones' }, ...(next ? [button(`${next.title} ▶`, () => nivelRitmo(next))] : []), button('Ver todos los ritmos', () => ritmo(), 'claro')));
   }
 

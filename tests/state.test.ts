@@ -165,10 +165,15 @@ import { coins, REWARDS } from '../web/src/state';
 describe('monedas del gato', () => {
   const day = new Date(2026, 11, 12, 10).getTime();
   const mk = (type: GameEvent['type'], data: Record<string, unknown>, n: number, ts = day): GameEvent => ({ id: `m${n}`, profile: 'p', ts: ts + n * 1000, type, data });
-  it('pagan un máximo de veces al día y vuelven a pagar al día siguiente', () => {
+  it('pagan entero unas veces al día, luego algo menos hasta un tope, y vuelven a pagar al día siguiente', () => {
+    const r = REWARDS.session!;
     const five = Array.from({ length: 5 }, (_, i) => mk('session', {}, i));
-    expect(coins(derive(five))).toBe(REWARDS.session!.coins * 3);
-    expect(coins(derive([...five, mk('session', {}, 9, day + 86400000)]))).toBe(REWARDS.session!.coins * 4);
+    expect(coins(derive(five))).toBe(r.coins * 3 + r.then! * 2);
+    expect(coins(derive([...five, mk('session', {}, 9, day + 86400000)]))).toBe(r.coins * 4 + r.then! * 2);
+    const many = Array.from({ length: 20 }, (_, i) => mk('session', {}, i));
+    expect(coins(derive(many))).toBe(r.coins * r.perDay + r.then! * (r.max! - r.perDay));
+    const pieces = Array.from({ length: 5 }, (_, i) => mk('piece', { piece: 'x', mode: 'pistones' }, i));
+    expect(coins(derive(pieces))).toBe(REWARDS.piece!.coins * 3);
   });
   it('responder no da ni quita monedas', () => {
     expect(coins(derive([mk('answer', { item: 'Sol4|leer', ok: false }, 1), mk('answer', { item: 'Sol4|leer', ok: true }, 2)]))).toBe(0);

@@ -53,23 +53,28 @@ export interface State {
 
 /**
  * Monedas por practicar. Lo que más da es tocar la trompeta de verdad. No dependen de los aciertos
- * (equivocarse no cuesta nada) y cada actividad paga un máximo de veces al día, para no premiar el
- * atracón de pantalla.
+ * (equivocarse no cuesta nada). Las primeras `perDay` veces del día pagan entero; las lecciones y lo
+ * tocado siguen pagando algo menos (`then`) hasta `max` veces, para que practicar mucho se note sin
+ * premiar el atracón de pantalla.
  */
-export const REWARDS: Partial<Record<GameEvent['type'], { coins: number; perDay: number }>> = {
-  session: { coins: 5, perDay: 3 },
-  played: { coins: 10, perDay: 3 },
+export const REWARDS: Partial<Record<GameEvent['type'], { coins: number; perDay: number; then?: number; max?: number }>> = {
+  session: { coins: 5, perDay: 3, then: 2, max: 12 },
+  played: { coins: 10, perDay: 3, then: 3, max: 12 },
   piece: { coins: 5, perDay: 3 },
   rhythm: { coins: 5, perDay: 2 },
   sheet: { coins: 10, perDay: 1 },
   concert: { coins: 20, perDay: 1 },
 };
+/** Lo que paga una actividad si ya se ha hecho `times` veces ese día. */
+const pay = (type: GameEvent['type'], times: number): number => {
+  const r = REWARDS[type];
+  if (!r) return 0;
+  if (times < r.perDay) return r.coins;
+  return r.then && times < (r.max ?? r.perDay) ? r.then : 0;
+};
 export const coins = (st: State): number => Math.max(0, st.earned - st.spent);
 /** Monedas que daría ahora mismo una actividad. */
-export const rewardNow = (st: State, type: GameEvent['type']): number => {
-  const r = REWARDS[type];
-  return r && (st.paidByDay[`${dayOf(Date.now())}|${type}`] ?? 0) < r.perDay ? r.coins : 0;
-};
+export const rewardNow = (st: State, type: GameEvent['type']): number => pay(type, st.paidByDay[`${dayOf(Date.now())}|${type}`] ?? 0);
 
 /** Sesiones que tarda en volver una nota según su caja: misma sesión → 1 → 2 → 4 → 8. */
 export const INTERVALS = [0, 1, 2, 4, 8, 8];
@@ -96,11 +101,10 @@ export function derive(events: GameEvent[]): State {
 export function apply(st: State, e: GameEvent): void {
   const d = e.data;
   st.lastTs = Math.max(st.lastTs, e.ts);
-  const reward = REWARDS[e.type];
-  if (reward) {
+  if (REWARDS[e.type]) {
     const key = `${dayOf(e.ts)}|${e.type}`;
     const times = st.paidByDay[key] ?? 0;
-    if (times < reward.perDay) st.earned += reward.coins;
+    st.earned += pay(e.type, times);
     st.paidByDay[key] = times + 1;
   }
   switch (e.type) {
