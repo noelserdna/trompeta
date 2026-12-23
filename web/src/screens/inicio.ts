@@ -20,6 +20,7 @@ import { cuaderno } from './cuaderno';
 import { escalera } from './escalera';
 import { ritmo } from './ritmo';
 import { familia } from './familia';
+import { pendingVisits } from './visita';
 
 export async function openLevel(level: Level): Promise<void> {
   const back = () => void inicio();
@@ -160,6 +161,12 @@ export async function inicio(): Promise<void> {
   paintHomework(cachedHomework(p.id));
   const hw = await loadHomework(p.id);
   paintHomework(hw);
+  // Si un gato de la familia vino de visita, el gato lo cuenta una vez.
+  void pendingVisits(p.id).then((msg) => {
+    if (!msg || !root.isConnected) return;
+    bubble.replaceChildren(msg, h('small', {}, 'Ve a «Mi gato» → «Amigos» para devolverle la visita.'));
+    say(msg);
+  });
   // Refuerzo con IA: se recoge el último plan y, si toca, se deja un análisis en cola (lo hace el servidor).
   void loadIa(p.id).then((s) => {
     if (!s?.activa || !root.isConnected) return;

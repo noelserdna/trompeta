@@ -10,6 +10,7 @@ import { afterSpeech, say } from '../speech';
 import { loadCat, meow, purr } from '../audio/player';
 import { inicio } from './inicio';
 import { jugar, toyPic, TOYS, type Toy } from './juego';
+import { friendSrc, loadFriends, visita, type Friend } from './visita';
 
 interface Food { id: string; icon: string; name: string; price: number; yum: string }
 export const FOODS: Food[] = [
@@ -82,7 +83,7 @@ export function caricias(box: HTMLElement, img: HTMLElement): void {
   img.addEventListener('pointercancel', end);
 }
 
-type Tab = 'comida' | 'juguetes' | 'disfraces' | 'trompetas';
+type Tab = 'comida' | 'juguetes' | 'disfraces' | 'trompetas' | 'amigos';
 
 export function gato(tab: Tab = 'comida', asleep = false): void {
   const st = store.state;
@@ -109,7 +110,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     });
   }
 
-  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]]] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
+  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]], ['amigos', '🐾 Amigos']] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
     const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, ...[label].flat());
     tap(b, () => gato(id));
     return b;
@@ -259,7 +260,20 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
   if (tab === 'comida') panel.append(...FOODS.map(foodItem));
   else if (tab === 'juguetes') panel.append(...TOYS.map(toyItem));
   else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)), furItem('negro', 'Gato negro'), furItem('naranja', 'Gato naranja'));
-  else panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
+  else if (tab === 'trompetas') panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
+  else {
+    // Los gatos de las otras cuentas de la familia: tocar uno lo invita a casa.
+    panel.append(h('div', { class: 'estante vacio' }, 'Buscando a los gatos de la familia…'));
+    void loadFriends().then((friends: Friend[]) => {
+      if (!panel.isConnected) return;
+      if (!friends.length) return panel.replaceChildren(h('div', { class: 'estante vacio' }, 'Aún no hay más gatos en la familia. Cuando alguien más tenga su cuenta, podréis visitaros.'));
+      panel.replaceChildren(...friends.map((f) => {
+        const b = h('button', { class: 'cosa' }, h('img', { src: friendSrc(f, 'saluda'), alt: '', draggable: 'false' }), `Gato de ${f.nick}`, h('small', {}, '🐾 Invitar'));
+        tap(b, () => visita(f, () => gato('amigos')));
+        return b;
+      }));
+    });
+  }
 
   show(screen(
     topBar('Mi gato', () => void inicio(), money),

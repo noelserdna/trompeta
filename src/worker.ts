@@ -77,6 +77,7 @@ export default {
           env.DB.prepare('DELETE FROM homework WHERE profile_id = ?').bind(id),
           env.DB.prepare('DELETE FROM ia_claves WHERE profile_id = ?').bind(id),
           env.DB.prepare('DELETE FROM analisis WHERE profile_id = ?').bind(id),
+          env.DB.prepare('DELETE FROM visitas WHERE from_id = ?1 OR to_id = ?1').bind(id),
           env.DB.prepare('DELETE FROM profiles WHERE id = ?').bind(id),
         ]);
         return json({ ok: true });
@@ -122,6 +123,36 @@ export default {
           await env.DB.prepare('DELETE FROM homework WHERE profile_id = ?').bind(profile).run();
           return json({ ok: true });
         }
+      }
+
+      // Los gatos de la familia: cómo va vestido cada uno, para que se puedan visitar.
+      if (path === '/gatos' && method === 'GET') {
+        const { results: profs } = await env.DB.prepare('SELECT id, nick, instrument, fur FROM profiles ORDER BY created_at').all<{ id: string; nick: string; instrument: string; fur: string }>();
+        const { results: wears } = await env.DB.prepare("SELECT profile_id, data FROM events WHERE type = 'wear' ORDER BY ts").all<{ profile_id: string; data: string }>();
+        const look = new Map<string, { suit: string; horn: string }>();
+        for (const w of wears) {
+          const d = JSON.parse(w.data) as { slot?: string; id?: string };
+          const l = look.get(w.profile_id) ?? { suit: '', horn: '' };
+          if (d.slot === 'suit') l.suit = String(d.id ?? '');
+          if (d.slot === 'horn') l.horn = String(d.id ?? '');
+          look.set(w.profile_id, l);
+        }
+        return json({ gatos: profs.map((p) => ({ ...p, ...(look.get(p.id) ?? { suit: '', horn: '' }) })) });
+      }
+      if (path === '/visitas' && method === 'POST') {
+        const b = (await request.json()) as { id?: string; from?: string; to?: string; accion?: string };
+        if (!b.id || !ID.test(b.id) || !b.from || !ID.test(b.from) || !b.to || !ID.test(b.to) || b.from === b.to || !/^[a-z]{2,20}$/.test(b.accion ?? '')) return json({ error: 'datos' }, 400);
+        await env.DB.prepare('INSERT OR IGNORE INTO visitas (id, from_id, to_id, ts, accion) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ?3)')
+          .bind(b.id, b.from, b.to, Date.now(), b.accion)
+          .run();
+        return json({ ok: true });
+      }
+      if (path === '/visitas' && method === 'GET') {
+        const to = url.searchParams.get('to') ?? '';
+        const after = Number(url.searchParams.get('after') ?? 0) || 0;
+        if (!ID.test(to)) return json({ error: 'datos' }, 400);
+        const { results } = await env.DB.prepare('SELECT from_id AS "from", ts, accion FROM visitas WHERE to_id = ? AND ts > ? ORDER BY ts DESC LIMIT 20').bind(to, after).all();
+        return json({ visitas: results });
       }
 
       // Las partituras del profesor no van en el paquete público: se piden aquí con el código.

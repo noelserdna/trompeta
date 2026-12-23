@@ -1895,3 +1895,56 @@ img.tocable.pulsado {
 .mayores .etiqueta-ia {
   font-weight: 800;
 }
+
+/* Visitas entre gatos de la familia */
+.escenario-visita {
+  position: relative;
+  flex: 1;
+  min-height: 300px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  overflow: hidden;
+}
+.gato-visita {
+  width: 48%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: transform 0.6s ease;
+}
+.gato-visita.suyo {
+  transform: scaleX(-1); /* se miran el uno al otro */
+}
+.escenario-visita.juntos .mio {
+  transform: translateX(14%);
+}
+.escenario-visita.juntos .suyo {
+  transform: scaleX(-1) translateX(14%);
+}
+.escenario-visita.pillar .mio {
+  animation: pillar-mio 1.3s ease-in-out 2;
+}
+.escenario-visita.pillar .suyo {
+  animation: pillar-suyo 1.3s ease-in-out 2;
+}
+@keyframes pillar-mio {
+  50% { transform: translateX(105%); }
+}
+@keyframes pillar-suyo {
+  50% { transform: scaleX(-1) translateX(105%); }
+}
+.ovillo-visita {
+  position: absolute;
+  bottom: 8%;
+  left: 50%;
+  font-size: 46px;
+  transform: translateX(-50%);
+  transition: left 0.8s cubic-bezier(0.3, 0.7, 0.4, 1);
+  z-index: 4;
+}
+.estante .cosa.apagada {
+  opacity: 0.45;
+}
+.aviso-visita {
+  background: var(--crema);
+}
