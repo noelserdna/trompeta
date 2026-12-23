@@ -3,7 +3,7 @@ import { GLYPHS } from './glyphs';
 import { svg } from './dom';
 import { bassStaff } from '../music/instrumento';
 import { ledgerSteps, shown, staffStep, type Accidental, type Note } from '../music/notes';
-import { keyForMeasure, shownAccidentals, shownKey, type Ev, type Score } from '../music/score';
+import { beatsAt, keyForMeasure, shownAccidentals, shownKey, timeAt, type Ev, type Score } from '../music/score';
 
 const INK = '#1b1b2f';
 const ACC_GLYPH: Record<string, string> = { '1': 'sharp', '-1': 'flat', '0': 'natural' };
@@ -146,12 +146,12 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
   const W = opts.width ?? 1000;
   const sysH = s * 13.5;
   const marginX = 8;
-  const beatsPerBar = (score.time[0] * 4) / score.time[1];
 
   // Reparto de compases por sistema según lo «anchos» que son.
   const mWeights = score.measures.map((m, mi) => {
     const accs = shownAccidentals(m, keyForMeasure(score, mi));
-    return m.reduce((sum, ev, i) => sum + weight(ev, accs[i] !== null), 0) + 1;
+    const meter = mi > 0 && String(timeAt(score, mi)) !== String(timeAt(score, mi - 1)) ? 0.8 : 0;
+    return m.reduce((sum, ev, i) => sum + weight(ev, accs[i] !== null), 0) + 1 + meter;
   });
   const maxW = (W / (s * 2.9)) | 0;
   const systems: number[][] = [];
@@ -207,6 +207,13 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
         x += s * 0.4 + drawKey(sys, x + s * 0.4, yBottom, s, mKey);
         prevKey = mKey;
       }
+      // Cambio de compás a mitad de pieza (y la vuelta al de antes): se dibuja delante del compás.
+      const mTime = timeAt(score, mi);
+      if (mi > 0 && opts.showTime !== false && String(mTime) !== String(timeAt(score, mi - 1))) {
+        sys.append(glyph(`time${mTime[0]}`, x + s * 0.5, yOf(6), s), glyph(`time${mTime[1]}`, x + s * 0.5, yOf(2), s));
+        x += s * 2.2;
+      }
+      const beatsPerBar = beatsAt(score, mi);
       const accs = shownAccidentals(m, mKey);
       const mWidth = mWeights[mi] * unit;
       const laid: Laid[] = [];

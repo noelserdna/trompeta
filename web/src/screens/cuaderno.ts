@@ -57,7 +57,12 @@ export async function cuaderno(): Promise<void> {
   };
 
   const whole = (p: Score): Entry => ({ score: p, title: p.title, sub: p.subtitle });
-  const partsOf = (p: Score): Entry[] => (p.sections ?? []).map((s) => ({ score: excerpt(p, s.from, s.to), title: `${p.title} · ${s.name}`, sub: `Compases ${s.from + 1} a ${s.to}` }));
+  // Con anacrusa, el compás 0 es la nota suelta del principio y la numeración empieza en el siguiente.
+  const barsLabel = (p: Score, from: number, to: number) => {
+    const k = p.pickup ? 0 : 1;
+    return `Compases ${Math.max(1, from + k)} a ${to - 1 + k}`;
+  };
+  const partsOf = (p: Score): Entry[] => (p.sections ?? []).map((s) => ({ score: excerpt(p, s.from, s.to), title: `${p.title} · ${s.name}`, sub: barsLabel(p, s.from, s.to) }));
   const all = pieces.flatMap((p) => [...partsOf(p), whole(p)]);
 
   // Lo que conviene abrir ahora: los deberes, lo último a medias o la primera sin terminar.

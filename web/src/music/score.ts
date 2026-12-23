@@ -28,6 +28,8 @@ export interface Score {
   measures: Ev[][];
   sections?: ScoreSection[];
   instrument?: 'trompeta' | 'bombardino'; // sin valor = para los dos
+  pickup?: boolean; // el primer compás es una anacrusa: va incompleto
+  meters?: { at: number; time: [number, number] }[]; // cambios de compás, desde el compás `at`
 }
 export interface ScoreSource {
   id: string;
@@ -40,6 +42,8 @@ export interface ScoreSource {
   score: string;
   sections?: ScoreSection[];
   instrument?: 'trompeta' | 'bombardino'; // sin valor = para los dos
+  pickup?: boolean;
+  meters?: { at: number; time: [number, number] }[];
 }
 
 const BASE_BEATS: Record<BaseDur, number> = { w: 4, h: 2, q: 1, e: 0.5, s: 0.25 };
@@ -62,10 +66,25 @@ export function parseScore(src: ScoreSource): Score {
   return { ...src, measures };
 }
 
-/** Compases cuya duración no cuadra con el compás (para las pruebas). */
+/** El compás que rige en un compás dado (las piezas pueden cambiar a 2/4 un momento). */
+export function timeAt(score: Pick<Score, 'time' | 'meters'>, index: number): [number, number] {
+  let t = score.time;
+  for (const m of score.meters ?? []) if (m.at <= index) t = m.time;
+  return t;
+}
+export const beatsAt = (score: Pick<Score, 'time' | 'meters'>, index: number): number => {
+  const [n, d] = timeAt(score, index);
+  return (n * 4) / d;
+};
+
+/** Compases cuya duración no cuadra con el compás (para las pruebas). La anacrusa puede ir corta. */
 export function badMeasures(score: Score): number[] {
-  const want = (score.time[0] * 4) / score.time[1];
-  return score.measures.map((m, i) => (Math.abs(m.reduce((s, e) => s + e.beats, 0) - want) > 1e-6 ? i : -1)).filter((i) => i >= 0);
+  return score.measures
+    .map((m, i) => {
+      const beats = m.reduce((s, e) => s + e.beats, 0), want = beatsAt(score, i);
+      return (i === 0 && score.pickup ? beats > want + 1e-6 || beats <= 0 : Math.abs(beats - want) > 1e-6) ? i : -1;
+    })
+    .filter((i) => i >= 0);
 }
 
 const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6]; // Fa Do Sol Re La Mi Si
@@ -131,6 +150,9 @@ export function excerpt(score: Score, from: number, to: number): Score {
     ...score,
     id: `${score.id}:${from}-${to}`,
     key: keyForMeasure(score, from),
+    time: timeAt(score, from),
+    pickup: from === 0 && score.pickup,
+    meters: score.meters?.filter((m) => m.at > from && m.at < to).map((m) => ({ ...m, at: m.at - from })),
     measures: score.measures.slice(from, to),
     sections: score.sections
       ?.map((s) => ({ ...s, from: Math.max(0, s.from - from), to: Math.min(to - from, s.to - from) }))
