@@ -1877,3 +1877,21 @@ img.tocable.pulsado {
 .ajustar .estado-ajuste { font-weight: 700; opacity: 0.8; }
 .ajustar .estado-ajuste.hecho { color: #1f8a80; opacity: 1; }
 .ajustar .pistones { max-width: 420px; margin: 8px 0; }
+
+/* Refuerzo con IA: campos de PIN y clave dentro de la zona de mayores (fondo crema) */
+.mayores .campo-ia {
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--tinta-suave);
+  background: #fff;
+  color: var(--tinta);
+  text-align: left;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.mayores .etiqueta-ia {
+  font-weight: 800;
+}

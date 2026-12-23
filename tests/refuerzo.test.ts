@@ -61,3 +61,36 @@ describe('días en hora de España', () => {
     expect(dayOf(Date.UTC(2026, 11, 20, 23, 30))).toBe('2026-12-21'); // 00:30 en Madrid
   });
 });
+
+import { validatePlan } from '../src/ia-validar';
+import { buildResumen } from '../web/src/analisis/ia';
+
+describe('lo que diga la IA', () => {
+  const keys = [pairKey('Re4', 'Do4')];
+  const ok = { elegido: keys[0], motivo: 'Está afianzando Re frente a Do.', resumen: 'Va muy bien con las notas del tejado.', ideas: [{ idea: 'Un juego de Re y Do', porque: 'se le cruzan' }] };
+  it('acepta un plan que elige un candidato de la lista', () => expect(validatePlan(ok, keys)).toMatchObject({ elegido: keys[0] }));
+  it('rechaza un candidato inventado', () => expect(validatePlan({ ...ok, elegido: 'contraste:La4+Si4' }, keys)).toBeNull());
+  it('rechaza cifras o porcentajes en el motivo', () => {
+    expect(validatePlan({ ...ok, motivo: 'Falla Re 9 veces' }, keys)).toBeNull();
+    expect(validatePlan({ ...ok, resumen: 'Acierta el 80%' }, keys)).toBeNull();
+  });
+  it('acepta «ninguno» y recorta las ideas', () => {
+    const r = validatePlan({ ...ok, elegido: 'ninguno', ideas: Array(6).fill(ok.ideas[0]) }, keys)!;
+    expect(r.elegido).toBeNull();
+    expect(r.ideas).toHaveLength(3);
+  });
+});
+
+describe('resumen que se manda a la IA', () => {
+  it('no lleva nombre, texto de deberes ni fechas', () => {
+    const evs = [...base, wrong('Re4', 'Do', 1), wrong('Re4', 'Do', 2), wrong('Re4', 'Do', 3)];
+    const r = buildResumen(evs, derive(evs), { text: 'Laura, repasa Re y Do para el jueves', notes: ['Re4'], piece: 'christus-vincit' }, NOW);
+    const txt = JSON.stringify(r);
+    expect(txt).not.toContain('Laura');
+    expect(txt).not.toContain('jueves');
+    expect(txt).not.toContain('christus');
+    expect(txt).not.toMatch(/2026|p1/);
+    expect(r.candidatos[0].key).toBe(pairKey('Re4', 'Do4'));
+    expect(r.deberes).toEqual({ notas: ['Re'], hayPieza: true });
+  });
+});

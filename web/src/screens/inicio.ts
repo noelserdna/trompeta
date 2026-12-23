@@ -6,6 +6,7 @@ import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
 import { currentLevel, dayOf, dueItems, levelDone, levelOpen, levelProgress } from '../state';
 import { currentRefuerzo, type Refuerzo } from '../analisis/refuerzo';
+import { cachedIa, iaChoice, loadIa, maybeQueue } from '../analisis/ia';
 import { cachedHomework, loadHomework, type Homework } from '../homework';
 import { excerpt } from '../music/score';
 import { loadPieces, pieceById } from '../pieces';
@@ -151,11 +152,18 @@ export async function inicio(): Promise<void> {
   };
   const paintHomework = (hw: Homework | null) => {
     if (hw && (hw.notes.length || hw.piece)) return hwSlot.replaceChildren(card('📌', 'Deberes de esta semana', hw.text || hw.notes.map(nameOf).join(' · '), () => openHomework(hw)));
-    const r = currentRefuerzo(store.allEvents(), st);
+    const r = currentRefuerzo(store.allEvents(), st, iaChoice(cachedIa(p.id)));
     if (r) return hwSlot.replaceChildren(card('🐾', 'El gato ha visto algo', r.line, () => openRefuerzo(r), 'refuerzo'));
     if (due) return hwSlot.replaceChildren(card('🔁', 'Repaso', 'Las notas que toca recordar hoy', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })));
     hwSlot.replaceChildren();
   };
   paintHomework(cachedHomework(p.id));
-  paintHomework(await loadHomework(p.id));
+  const hw = await loadHomework(p.id);
+  paintHomework(hw);
+  // Refuerzo con IA: se recoge el último plan y, si toca, se deja un análisis en cola (lo hace el servidor).
+  void loadIa(p.id).then((s) => {
+    if (!s?.activa || !root.isConnected) return;
+    paintHomework(hw);
+    void maybeQueue(p.id, store.allEvents(), store.state, hw);
+  });
 }

@@ -3,6 +3,7 @@
 import { h, tap } from '../ui/dom';
 import { aviso, button, screen, show, topBar } from '../ui/common';
 import { currentRefuerzo } from '../analisis/refuerzo';
+import { cachedIa, iaChoice, IA_ERRORS, loadIa, maybeQueue, putKey, removeKey, setActive, setPin, type IaStatus } from '../analisis/ia';
 import { store } from '../store';
 import { familyCode } from '../api';
 import { SKILLS, itemKey, LEVELS } from '../music/curriculum';
@@ -135,8 +136,11 @@ export async function panel(): Promise<void> {
     h('p', {}, h('b', {}, `Para practicar juntos (2 minutos, con ${theHorn()}): `), twoToPractise.length ? `${twoToPractise.map((n) => `${fullName(n, known)} (pistones ${valvesTag(n)})`).join(' y ')}. Que la diga, ponga los dedos sin soplar y luego la toque.` : `va por «${currentLevel(st).title}». Pídele que te enseñe las notas que ya conoce.`),
     confusion.length ? h('p', {}, h('b', {}, 'Dónde se lía: '), confusion.join('; ') + '.') : null,
     (() => {
-      const r = currentRefuerzo(store.allEvents(), st);
-      return h('p', {}, h('b', {}, '🐾 Lo que ha visto el gato: '), r ? `${r.motive} Le ha puesto un refuerzo en la portada («${r.line}»), que se quita solo cuando lo hace.` : 'nada que reforzar ahora mismo.');
+      const ia = cachedIa(p.id);
+      const chosen = iaChoice(ia);
+      const r = currentRefuerzo(store.allEvents(), st, chosen);
+      const motive = r && chosen === r.key && ia?.plan?.motivo ? ia.plan.motivo : r?.motive;
+      return h('p', {}, h('b', {}, '🐾 Lo que ha visto el gato: '), r ? `${motive} Le ha puesto un refuerzo en la portada («${r.line}»), que se quita solo cuando lo hace.` : 'nada que reforzar ahora mismo.');
     })(),
     h('p', { style: 'opacity:.75' }, `La app no corrige embocadura, respiración ni sonido: eso es cosa de ${teacher()}. Diez minutos con ${theHorn()} valen más que veinte de pantalla.`),
   );
@@ -277,7 +281,65 @@ export async function panel(): Promise<void> {
   settings.querySelector<HTMLElement>('.btn.fantasma')!.style.color = '#b23b25';
   settings.querySelector<HTMLElement>('.btn.fantasma')!.style.background = '#f6ddd2';
 
-  body.replaceChildren(week, homework, table, sheet, forTeacher, settings);
+  const iaBox = h('section', { class: 'tarjeta' });
+  const paintIa = (s: IaStatus | null) => iaBox.replaceChildren(...iaSection(p.id, s, () => void loadIa(p.id).then(paintIa)));
+  paintIa(cachedIa(p.id));
+  void loadIa(p.id).then(paintIa);
+
+  body.replaceChildren(week, homework, table, sheet, forTeacher, iaBox, settings);
+}
+
+/** Ajustes del refuerzo con IA de una cuenta. La clave se escribe aquí y no vuelve nunca del servidor. */
+function iaSection(profile: string, s: IaStatus | null, reload: () => void): Node[] {
+  const out: Node[] = [h('h2', {}, '🐾 Refuerzo con IA')];
+  if (!s) return [...out, h('p', {}, 'Hace falta conexión para ver estos ajustes.')];
+  out.push(h('p', {}, 'Sin IA, el gato ya pone un refuerzo cuando ve dos notas que se cruzan. Con la IA activa, Claude (de Anthropic) elige el más útil entre los que detecta la app, lo explica aquí y propone lecciones nuevas. Solo se le envían las notas y cómo le van: ni el nombre, ni los deberes escritos, ni fechas. Cada análisis cuesta unos céntimos en la cuenta de Anthropic de esa clave.'));
+  if (!s.cifrado) return [...out, h('p', {}, 'Falta preparar el cifrado en el servidor; mientras tanto no se puede guardar ninguna clave.')];
+  const pinField = h('input', { class: 'campo-ia', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: s.pin ? 'PIN de mayores' : 'Nuevo PIN (4–6 cifras)', style: 'max-width:240px' }) as HTMLInputElement;
+  const say = (err: string | null, ok: string) => {
+    aviso(err ? IA_ERRORS[err] ?? `No ha ido bien (${err})` : ok);
+    if (!err) reload();
+  };
+  const pin = () => pinField.value.trim();
+  if (!s.pin) {
+    out.push(h('p', {}, 'Para cambiar estos ajustes hace falta un PIN de mayores, distinto del código de familia. Créalo una vez:'), h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'PIN nuevo:'), pinField, button('Crear PIN', async () => say(await setPin(pin()), 'PIN creado ✓'), 'claro peque')));
+    return out;
+  }
+  const rows: Node[] = [h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'PIN de mayores (para cambiar algo):'), pinField)];
+  if (s.clave) {
+    rows.push(h('p', {}, `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
+      h('div', { class: 'chips', style: 'align-items:center' },
+        button(s.activa ? 'IA en esta cuenta: sí' : 'IA en esta cuenta: no', async () => say(await setActive(profile, pin(), !s.activa), s.activa ? 'IA desactivada' : 'IA activada ✓'), 'claro peque'),
+        button('Quitar la clave', async () => {
+          if (!confirm('¿Quitar la clave de Anthropic de esta cuenta? La IA se apagará.')) return;
+          say(await removeKey(profile, pin()), 'Clave quitada');
+        }, 'fantasma peque'),
+      ));
+  } else {
+    const keyField = h('input', { class: 'campo-ia', type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…', style: 'flex:1;min-width:260px' }) as HTMLInputElement;
+    rows.push(h('p', {}, 'Pega la clave de la API de Anthropic para esta cuenta (se crea en console.anthropic.com). Se guarda cifrada y no se vuelve a mostrar.'),
+      h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'Clave:'), keyField, button('Guardar clave', async () => {
+        const err = await putKey(profile, pin(), keyField.value);
+        keyField.value = '';
+        say(err, 'Clave guardada y comprobada ✓');
+      }, 'claro peque')));
+  }
+  out.push(...rows);
+  if (s.activa && s.clave) {
+    out.push(h('div', { class: 'chips', style: 'align-items:center;margin-top:8px' }, button('Analizar ahora', async () => {
+      const r = await maybeQueue(profile, store.allEvents(), store.state, cachedHomework(profile), true);
+      say(r === 'encolado' ? null : r, 'En cola: el gato lo mirará en menos de media hora ✓');
+    }, 'peque')));
+    if (s.enCola) out.push(h('p', {}, s.enCola === 'en_curso' ? 'Analizando ahora mismo…' : 'Hay un análisis en cola: estará en menos de media hora.'));
+    else if (s.ultimoError) out.push(h('p', { style: 'opacity:.8' }, `Último intento: ${IA_ERRORS[s.ultimoError] ?? s.ultimoError}`));
+  }
+  if (s.plan) {
+    const pl = s.plan;
+    out.push(h('h3', { style: 'margin:16px 0 6px' }, `Último análisis · ${new Date(pl.fecha).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`), h('p', {}, pl.resumen));
+    if (pl.motivo) out.push(h('p', {}, h('b', {}, 'Refuerzo elegido: '), pl.elegido ? pl.motivo : `ninguno. ${pl.motivo}`));
+    if (pl.ideas.length) out.push(h('div', {}, h('b', {}, 'Ideas de lecciones nuevas para la app:'), h('ul', {}, ...pl.ideas.map((i) => h('li', {}, `${i.idea} — ${i.porque}`)))));
+  }
+  return out.filter(Boolean) as Node[];
 }
 
 function concert(st: State): HTMLElement {

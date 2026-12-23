@@ -9,5 +9,6 @@
   ],
   "r2_buckets": [{ "binding": "GRABACIONES", "bucket_name": "trompeta-grabaciones" }],
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "4401", "simple": { "limit": 10, "period": 60 } }],
+  "triggers": { "crons": ["*/30 * * * *"] },
   "observability": { "enabled": true }
 }

@@ -5,7 +5,8 @@
   "scripts": {
     "postinstall": "node scripts/piezas.mjs",
     "dev": "vite",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json", "build": "npm run check && vite build && node scripts/sw.mjs",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "build": "npm run check && vite build && node scripts/sw.mjs",
     "test": "vitest run",
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
@@ -20,5 +21,8 @@
     "vite": "latest",
     "vitest": "latest",
     "wrangler": "latest"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }

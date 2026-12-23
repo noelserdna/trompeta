@@ -1,10 +1,12 @@
 // API de la app de trompeta. Todo lo estático lo sirve Cloudflare directamente; aquí solo llega /api/*.
 import { PIECES } from './pieces';
+import { handleIa, runQueue } from './ia';
 
 interface Env {
   DB: D1Database;
   GRABACIONES: R2Bucket;
   FAMILY_CODE: string;
+  IA_CIFRADO?: string;
   LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -43,8 +45,11 @@ export default {
     try {
       if (path === '/ping') return json({ ok: true });
 
+      const ia = await handleIa(path, request, env);
+      if (ia) return ia;
+
       if (path === '/profiles' && method === 'GET') {
-        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef, fur FROM profiles ORDER BY created_at').all();
+        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef, fur, ai FROM profiles ORDER BY created_at').all();
         return json({ profiles: results });
       }
       if (path === '/profiles' && method === 'POST') {
@@ -69,6 +74,8 @@ export default {
         await env.DB.batch([
           env.DB.prepare('DELETE FROM events WHERE profile_id = ?').bind(id),
           env.DB.prepare('DELETE FROM homework WHERE profile_id = ?').bind(id),
+          env.DB.prepare('DELETE FROM ia_claves WHERE profile_id = ?').bind(id),
+          env.DB.prepare('DELETE FROM analisis WHERE profile_id = ?').bind(id),
           env.DB.prepare('DELETE FROM profiles WHERE id = ?').bind(id),
         ]);
         return json({ ok: true });
@@ -160,5 +167,10 @@ export default {
       console.error(err);
       return json({ error: 'interno' }, 500);
     }
+  },
+
+  // Cada media hora: hace los análisis con IA que estén en cola.
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(runQueue(env));
   },
 } satisfies ExportedHandler<Env>;
