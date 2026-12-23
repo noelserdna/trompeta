@@ -7,6 +7,7 @@ interface Env {
   GRABACIONES: R2Bucket;
   FAMILY_CODE: string;
   IA_CIFRADO?: string;
+  ANTHROPIC_API_KEY?: string;
   LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
 

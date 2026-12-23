@@ -11,7 +11,7 @@ export interface IaStatus {
   activa: boolean;
   pin: boolean;
   cifrado: boolean;
-  clave: { ultimos4: string; desde: number } | null;
+  clave: { ultimos4: string; desde: number; familia?: boolean } | null;
   plan: { id: string; fecha: number; elegido: string | null; motivo: string; resumen: string; ideas: { idea: string; porque: string }[] } | null;
   enCola: string | null;
   ultimoError: string | null;

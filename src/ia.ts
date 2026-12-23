@@ -6,6 +6,7 @@ import { validatePlan, type IaPlan } from './ia-validar';
 export interface IaEnv {
   DB: D1Database;
   IA_CIFRADO?: string; // 32 bytes en base64: cifra las claves guardadas
+  ANTHROPIC_API_KEY?: string; // clave de la familia (secreto del Worker): vale para las cuentas sin clave propia
   LIMITER?: { limit(opts: { key: string }): Promise<{ success: boolean }> };
 }
 
@@ -121,7 +122,8 @@ export async function handleIa(path: string, request: Request, env: IaEnv): Prom
 
   // Estado: si está activa, si hay clave (solo los 4 últimos caracteres) y el último plan.
   if (sub === '' && method === 'GET') {
-    const key = await env.DB.prepare('SELECT ultimos4, updated_at FROM ia_claves WHERE profile_id = ?').bind(profile).first<{ ultimos4: string; updated_at: number }>();
+    const own = await env.DB.prepare('SELECT ultimos4, updated_at FROM ia_claves WHERE profile_id = ?').bind(profile).first<{ ultimos4: string; updated_at: number }>();
+    const key = own ? { ...own, familia: false } : env.ANTHROPIC_API_KEY ? { ultimos4: env.ANTHROPIC_API_KEY.slice(-4), updated_at: 0, familia: true } : null;
     const last = await env.DB.prepare("SELECT id, created_at, finished_at, plan FROM analisis WHERE profile_id = ? AND estado = 'hecho' ORDER BY created_at DESC LIMIT 1").bind(profile).first<{ id: string; created_at: number; finished_at: number; plan: string }>();
     const queued = await env.DB.prepare("SELECT estado, created_at FROM analisis WHERE profile_id = ? AND estado IN ('pendiente', 'en_curso') LIMIT 1").bind(profile).first<{ estado: string; created_at: number }>();
     const failed = await env.DB.prepare("SELECT error, finished_at FROM analisis WHERE profile_id = ? ORDER BY created_at DESC LIMIT 1").bind(profile).first<{ error: string | null; finished_at: number | null }>();
@@ -129,7 +131,7 @@ export async function handleIa(path: string, request: Request, env: IaEnv): Prom
       activa: !!exists.ai,
       pin: !!(await pinStored(env)),
       cifrado: !!(await cipherKey(env)),
-      clave: key ? { ultimos4: key.ultimos4, desde: key.updated_at } : null,
+      clave: key ? { ultimos4: key.ultimos4, desde: key.updated_at, familia: key.familia } : null,
       plan: last ? { id: last.id, fecha: last.finished_at ?? last.created_at, ...(JSON.parse(last.plan) as object) } : null,
       enCola: queued ? queued.estado : null,
       ultimoError: failed?.error ?? null,
@@ -169,7 +171,7 @@ export async function handleIa(path: string, request: Request, env: IaEnv): Prom
     const resumen = JSON.stringify(b.resumen ?? null);
     if (resumen.length < 10 || resumen.length > 30_000) return json({ error: 'datos' }, 400);
     if (!exists.ai) return json({ error: 'apagada' }, 409);
-    if (!(await env.DB.prepare('SELECT 1 AS x FROM ia_claves WHERE profile_id = ?').bind(profile).first())) return json({ error: 'sin_clave' }, 409);
+    if (!env.ANTHROPIC_API_KEY && !(await env.DB.prepare('SELECT 1 AS x FROM ia_claves WHERE profile_id = ?').bind(profile).first())) return json({ error: 'sin_clave' }, 409);
     const now = Date.now();
     const lastOf = async (manual: boolean | null) =>
       (await env.DB.prepare(`SELECT MAX(created_at) AS t FROM analisis WHERE profile_id = ? AND estado != 'error'${manual === null ? '' : ` AND manual = ${manual ? 1 : 0}`}`).bind(profile).first<{ t: number | null }>())?.t ?? 0;
@@ -269,7 +271,7 @@ export async function runQueue(env: IaEnv): Promise<void> {
       env.DB.prepare('UPDATE analisis SET estado = ?, plan = ?, error = ?, finished_at = ? WHERE id = ?').bind(estado, plan, error, Date.now(), job.id).run();
     try {
       const on = await env.DB.prepare('SELECT ai FROM profiles WHERE id = ?').bind(job.profile_id).first<{ ai: number }>();
-      const apiKey = on?.ai ? await loadKey(env, job.profile_id) : null;
+      const apiKey = on?.ai ? ((await loadKey(env, job.profile_id)) ?? env.ANTHROPIC_API_KEY ?? null) : null;
       if (!apiKey) {
         await finish('error', null, 'sin_clave');
         continue;

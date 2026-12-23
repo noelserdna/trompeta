@@ -307,10 +307,10 @@ function iaSection(profile: string, s: IaStatus | null, reload: () => void): Nod
   }
   const rows: Node[] = [h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'PIN de mayores (para cambiar algo):'), pinField)];
   if (s.clave) {
-    rows.push(h('p', {}, `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
+    rows.push(h('p', {}, s.clave.familia ? `Usa la clave de la familia (guardada en el servidor) · termina en …${s.clave.ultimos4}` : `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
       h('div', { class: 'chips', style: 'align-items:center' },
         button(s.activa ? 'IA en esta cuenta: sí' : 'IA en esta cuenta: no', async () => say(await setActive(profile, pin(), !s.activa), s.activa ? 'IA desactivada' : 'IA activada ✓'), 'claro peque'),
-        button('Quitar la clave', async () => {
+        s.clave.familia ? null : button('Quitar la clave', async () => {
           if (!confirm('¿Quitar la clave de Anthropic de esta cuenta? La IA se apagará.')) return;
           say(await removeKey(profile, pin()), 'Clave quitada');
         }, 'fantasma peque'),
