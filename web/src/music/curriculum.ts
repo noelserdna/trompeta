@@ -38,8 +38,8 @@ export const WORLDS: World[] = [
     n: 2, name: 'La chimenea', place: 'chimenea',
     levels: [
       L('2-1', 2, 'Fa sostenido', ['Fa#4'], { intro: 'El sostenido sube la nota un escalón pequeño. Fa sostenido se toca con el segundo pistón.' }),
-      L('2-2', 2, 'Christus Vincit · parte A', [], { kind: 'pieza', piece: { id: 'christus-vincit', from: 7, to: 16 }, intro: 'El sostenido del principio manda en toda la línea: todos los Fa son Fa sostenido.' }),
-      L('2-3', 2, 'Christus Vincit · parte B', [], { kind: 'pieza', piece: { id: 'christus-vincit', from: 16, to: 24 } }),
+      L('2-2', 2, 'Christus Vincit · parte A', [], { kind: 'pieza', piece: { id: 'christus-vincit', from: 8, to: 17 }, intro: 'El sostenido del principio manda en toda la línea: todos los Fa son Fa sostenido.' }),
+      L('2-3', 2, 'Christus Vincit · parte B', [], { kind: 'pieza', piece: { id: 'christus-vincit', from: 17, to: 25 } }),
     ],
   },
   {

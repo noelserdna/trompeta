@@ -1,7 +1,7 @@
 // Escuchar el instrumento: devuelve notas guardadas (escritas como para trompeta), ya mantenidas un rato.
 import { Mic } from './mic';
 import { ClapDetector } from './claps';
-import { NoteTracker } from './pitch';
+import { NoteTracker, Reattack } from './pitch';
 import { isEuph, transposition } from '../music/instrumento';
 
 export interface Heard {
@@ -22,12 +22,22 @@ export const listening = () => mic.active;
  * Abre el micrófono y avisa de cada nota mantenida. La misma nota no se repite hasta que haya
  * un silencio u otra nota en medio. Lanza un error si no hay permiso.
  */
-export async function startListening(onNote: (h: Heard) => void, onLevel?: (level: number, sounding: boolean) => void): Promise<void> {
+export async function startListening(
+  onNote: (h: Heard) => void,
+  onLevel?: (level: number, sounding: boolean) => void,
+  opts: { repeat?: boolean } = {},
+): Promise<void> {
   stopListening();
-  tracker = new NoteTracker(280, a4());
+  tracker = new NoteTracker(opts.repeat ? 200 : 280, a4());
+  const tongue = opts.repeat ? new Reattack() : null;
   let last = -1;
   await mic.start((r, level, _clipped, t) => {
     onLevel?.(level, !!r);
+    // Nota picada otra vez (con `repeat`): se vuelve a escuchar desde cero para poder avisar de nuevo.
+    if (tongue?.push(level, t)) {
+      tracker!.reset();
+      last = -1;
+    }
     const stable = tracker!.push(r, t);
     if (!r) last = -1;
     if (stable && stable.midi !== last) {

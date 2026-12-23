@@ -138,6 +138,14 @@ interface Laid {
   g: SVGGElement;
 }
 
+/** Segno: una S cruzada por una raya, con un punto a cada lado. */
+function drawSegno(g: SVGElement, x: number, y: number, s: number): void {
+  const t = svg('text', { x: x + s * 0.75, y, 'text-anchor': 'middle', 'font-size': s * 2.6, 'font-family': 'Georgia, serif', fill: INK });
+  t.textContent = 'S';
+  g.append(t, svg('line', { x1: x - s * 0.2, y1: y + s * 0.15, x2: x + s * 1.7, y2: y - s * 2.0, stroke: INK, 'stroke-width': s * 0.16 }));
+  g.append(svg('circle', { cx: x - s * 0.05, cy: y - s * 1.35, r: s * 0.26, fill: INK }), svg('circle', { cx: x + s * 1.55, cy: y - s * 0.45, r: s * 0.26, fill: INK }));
+}
+
 const weight = (ev: Ev, acc: boolean) => 1 + Math.sqrt(ev.beats) * 0.9 + (acc ? 0.5 : 0);
 const isBeamable = (ev: Ev) => !!ev.note && (ev.dur === 'e' || ev.dur === 's');
 
@@ -151,7 +159,8 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
   const mWeights = score.measures.map((m, mi) => {
     const accs = shownAccidentals(m, keyForMeasure(score, mi));
     const meter = mi > 0 && String(timeAt(score, mi)) !== String(timeAt(score, mi - 1)) ? 0.8 : 0;
-    return m.reduce((sum, ev, i) => sum + weight(ev, accs[i] !== null), 0) + 1 + meter;
+    const reps = (score.repeats ?? []).filter((r) => r.from === mi || r.to - 1 === mi).length * 0.9;
+    return m.reduce((sum, ev, i) => sum + weight(ev, accs[i] !== null), 0) + 1 + meter + reps;
   });
   const maxW = (W / (s * 2.9)) | 0;
   const systems: number[][] = [];
@@ -172,7 +181,21 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
   const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'partitura', role: 'img', 'aria-label': score.title });
   el.style.width = '100%';
   const byIndex: SVGGElement[] = [];
+  const laidAll: (Laid & { sys: number })[] = [];
   let index = 0;
+  const repeats = score.repeats ?? [];
+  // Casillas de 1.ª y 2.ª vez: [primer compás, último compás, número].
+  const endings: [number, number, number][] = [];
+  for (const r of repeats) {
+    if (r.first === undefined) continue;
+    endings.push([r.first, r.to - 1, 1]);
+    endings.push([r.to, r.to + (r.second ?? r.to - r.first) - 1, 2]);
+  }
+  const text = (g: SVGElement, x: number, y: number, str: string, size: number, anchor = 'start', style = '') => {
+    const t = svg('text', { x, y, 'text-anchor': anchor, 'font-size': size, 'font-weight': 700, 'font-style': style, fill: INK });
+    t.textContent = str;
+    g.append(t);
+  };
 
   systems.forEach((measures, si) => {
     const yBottom = si * sysH + s * 8.5;
@@ -190,6 +213,15 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
       x += s * 2.4;
     }
     const total = measures.reduce((sum, mi) => sum + mWeights[mi], 0);
+    const yVolta = yOf(8) - s * 3;
+    let volta: { x: number; num: number; label: boolean } | null = null;
+    const closeVolta = (x2: number, hook: boolean) => {
+      if (!volta) return;
+      const pts = [`${volta.x},${yVolta + s * 1.6}`, `${volta.x},${yVolta}`, `${x2},${yVolta}`, ...(hook ? [`${x2},${yVolta + s * 1.6}`] : [])];
+      sys.append(svg('polyline', { points: pts.join(' '), fill: 'none', stroke: INK, 'stroke-width': 1.3 }));
+      if (volta.label) text(sys, volta.x + s * 0.4, yVolta + s * 1.4, `${volta.num}.`, s * 1.25);
+      volta = null;
+    };
     const unit = (W - marginX - x) / Math.max(total, maxW * 0.55);
     let prevKey = key;
 
@@ -213,6 +245,20 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
         sys.append(glyph(`time${mTime[0]}`, x + s * 0.5, yOf(6), s), glyph(`time${mTime[1]}`, x + s * 0.5, yOf(2), s));
         x += s * 2.2;
       }
+      // Repetición «|:»: barra gruesa, fina y dos puntos.
+      if (repeats.some((r) => r.from === mi)) {
+        sys.append(svg('rect', { x: x + s * 0.1, y: yOf(8), width: s * 0.4, height: s * 4, fill: INK }));
+        sys.append(svg('line', { x1: x + s * 0.8, x2: x + s * 0.8, y1: yOf(0), y2: yOf(8), stroke: INK, 'stroke-width': 1.3 }));
+        sys.append(glyph('dot', x + s * 1.05, yOf(5), s), glyph('dot', x + s * 1.05, yOf(3), s));
+        x += s * 1.4;
+      }
+      const ending = endings.find(([a]) => a === mi);
+      if (ending) volta = { x: x + s * 0.15, num: ending[2], label: true };
+      else if (!volta && mi === measures[0]) {
+        const cont = endings.find(([a, b]) => a < mi && b >= mi);
+        if (cont) volta = { x, num: cont[2], label: false };
+      }
+      if (score.jump?.segno === mi) drawSegno(sys, x + s * 0.4, yOf(8) - s * 1.2, s);
       const beatsPerBar = beatsAt(score, mi);
       const accs = shownAccidentals(m, mKey);
       const mWidth = mWeights[mi] * unit;
@@ -228,7 +274,7 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
         if (!ev.note) {
           const restName = { w: 'restWhole', h: 'restHalf', q: 'restQuarter', e: 'rest8', s: 'rest16' }[ev.dur];
           g.append(glyph(restName, nx, ev.dur === 'w' ? yOf(6) : yOf(4), s));
-          if (ev.dots) g.append(glyph('dot', nx + s * 1.5, yOf(5), s));
+          for (let d = 0; d < ev.dots; d++) g.append(glyph('dot', nx + s * 1.5 + d * s * 0.6, yOf(5), s));
           laid.push({ ev, index, x: nx, y: yOf(4), step: 4, up: true, acc: null, g });
         } else {
           const step = staffStep(ev.note);
@@ -244,14 +290,42 @@ export function renderScore(score: Score, opts: { width?: number; s?: number; sh
         index++;
       });
       drawStems(laid, s, beatsPerBar);
+      laid.forEach((l) => laidAll.push({ ...l, sys: si }));
       x += mWidth;
       const last = mi === score.measures.length - 1;
-      sys.append(svg('line', { x1: x - (last ? s * 0.7 : 0), x2: x - (last ? s * 0.7 : 0), y1: yOf(0), y2: yOf(8), stroke: INK, 'stroke-width': 1.3 }));
+      const endRepeat = repeats.some((r) => r.to - 1 === mi);
+      const thick = last || endRepeat;
+      sys.append(svg('line', { x1: x - (thick ? s * 0.7 : 0), x2: x - (thick ? s * 0.7 : 0), y1: yOf(0), y2: yOf(8), stroke: INK, 'stroke-width': 1.3 }));
+      if (endRepeat) sys.append(glyph('dot', x - s * 1.35, yOf(5), s), glyph('dot', x - s * 1.35, yOf(3), s));
+      if (thick && !last) sys.append(svg('rect', { x: x - s * 0.35, y: yOf(8), width: s * 0.35, height: s * 4, fill: INK }));
+      const endEnding = endings.find(([, b]) => b === mi);
+      if (endEnding) closeVolta(x - s * 0.5, endEnding[2] === 1);
+      else if (volta && mi === measures[measures.length - 1]) closeVolta(x, false);
+      if (score.jump?.fine === mi) text(sys, x - s * 0.4, yOf(8) - s * 1.2, 'Fine', s * 1.3, 'end', 'italic');
+      if (score.jump?.ds === mi) text(sys, x - s * 0.4, yOf(8) - s * 1.2, 'D.S. al Fine', s * 1.3, 'end', 'italic');
       if (last) {
         sys.append(svg('rect', { x: x - s * 0.35, y: yOf(8), width: s * 0.35, height: s * 4, fill: INK }));
         lines.forEach((l) => l.setAttribute('x2', String(x)));
       }
     });
+  });
+
+  // Ligaduras: un arco entre las dos cabezas, del lado contrario a las plicas; si cambia de línea, en dos trozos.
+  laidAll.forEach((l, k) => {
+    const n = laidAll[k + 1];
+    if (!l.ev.tie || !l.ev.note || !n?.ev.note) return;
+    const below = l.up;
+    const off = below ? s * 0.9 : -s * 0.9;
+    const arc = (x1: number, x2: number, y: number, parent: SVGElement) => {
+      const bend = (below ? 1 : -1) * Math.min(s * 1.4, (x2 - x1) * 0.18);
+      parent.append(svg('path', { d: `M${x1},${y} Q${(x1 + x2) / 2},${y + bend * 2} ${x2},${y} Q${(x1 + x2) / 2},${y + bend * 1.6} ${x1},${y}`, fill: INK, stroke: INK, 'stroke-width': 0.8 }));
+    };
+    const p1 = l.g.parentNode as SVGElement;
+    if (l.sys === n.sys) arc(l.x + s * 1.3, n.x - s * 0.1, l.y + off, p1);
+    else {
+      arc(l.x + s * 1.3, W - marginX - s * 0.3, l.y + off, p1);
+      arc(n.x - s * 2.2, n.x - s * 0.1, n.y + off, n.g.parentNode as SVGElement);
+    }
   });
 
   let cursor = -1;

@@ -1957,3 +1957,6 @@ img.tocable.pulsado {
   opacity: 0.85;
   text-align: center;
 }
+.tocala small.pista-mic { display: block; min-height: 1.3em; font-weight: 700; }
+.nivel-mic { display: block; width: 8rem; height: 0.45rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.28); overflow: hidden; margin-bottom: 0.3rem; }
+.nivel-mic i { display: block; height: 100%; width: 0; background: #3fbf6f; transition: width 80ms linear; }

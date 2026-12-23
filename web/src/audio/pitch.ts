@@ -112,3 +112,40 @@ export class NoteTracker {
     return { midi: nearest, cents: sorted[sorted.length >> 1], clarity: this.run.clarity };
   }
 }
+
+/**
+ * Golpe de lengua: avisa cuando el nivel cae claramente (menos del `dip` del pico reciente) y vuelve a
+ * subir. Sirve para contar dos veces la misma nota picada, aunque no haya silencio en medio.
+ */
+export class Reattack {
+  private peak = 0;
+  private low = Infinity;
+  private dipped = false;
+  private at = 0;
+  constructor(
+    private dip = 0.55,
+    private rise = 1.6,
+    private halfLifeMs = 600,
+    private floor = 0.004,
+  ) {}
+
+  push(level: number, timeMs: number): boolean {
+    const dt = this.at ? timeMs - this.at : 0;
+    this.at = timeMs;
+    this.peak = Math.max(level, this.peak * Math.pow(0.5, dt / this.halfLifeMs));
+    if (!this.dipped) {
+      if (this.peak > this.floor * 2 && level < this.peak * this.dip) {
+        this.dipped = true;
+        this.low = level;
+      }
+      return false;
+    }
+    this.low = Math.min(this.low, level);
+    if (level > Math.max(this.low * this.rise, this.floor) && level > this.peak * this.dip) {
+      this.dipped = false;
+      this.peak = level;
+      return true;
+    }
+    return false;
+  }
+}

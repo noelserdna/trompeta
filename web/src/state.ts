@@ -184,12 +184,14 @@ export function apply(st: State, e: GameEvent): void {
       break;
     }
     case 'heard':
-      pieceStep(st, String(d.piece), 'oir');
+      pieceStep(st, renamedPiece(String(d.piece), d.nb), 'oir');
       break;
-    case 'piece':
-      st.piecesDone[String(d.piece)] = (st.piecesDone[String(d.piece)] ?? 0) + 1;
-      pieceStep(st, String(d.piece), d.mode === 'trompeta' ? 'trompeta' : 'pistones');
+    case 'piece': {
+      const piece = renamedPiece(String(d.piece), d.nb);
+      st.piecesDone[piece] = (st.piecesDone[piece] ?? 0) + 1;
+      pieceStep(st, piece, d.mode === 'trompeta' ? 'trompeta' : 'pistones');
       break;
+    }
     case 'rhythm':
       st.rhythmDone[String(d.level)] = (st.rhythmDone[String(d.level)] ?? 0) + 1;
       break;
@@ -200,6 +202,20 @@ export function apply(st: State, e: GameEvent): void {
       st.concerts.push({ ts: e.ts, ok: Number(d.ok), total: Number(d.total) });
       break;
   }
+}
+
+/**
+ * Trozos de piezas que cambiaron de numeración. Christus Vincit ganó la 2.ª casilla (compás 8) el
+ * 23-dic-2026: los compases desde el 7 se corren uno, y lo hecho antes cuenta en el trozo nuevo.
+ * Los eventos nuevos llevan `nb: 2` (numeración 2) y no se tocan.
+ */
+export const PIECE_NUMBERING = 2;
+export function renamedPiece(key: string, nb?: unknown): string {
+  if (Number(nb) >= PIECE_NUMBERING) return key;
+  const m = /^christus-vincit:(\d+)-(\d+)$/.exec(key);
+  if (!m) return key;
+  const shift = (x: number) => (x >= 7 ? x + 1 : x);
+  return `christus-vincit:${shift(Number(m[1]))}-${shift(Number(m[2]))}`;
 }
 
 function pieceStep(st: State, piece: string, step: PieceStep): void {

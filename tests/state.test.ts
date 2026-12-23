@@ -189,10 +189,10 @@ describe('monedas del gato', () => {
 
 describe('pasos de una partitura', () => {
   it('escuchar se apunta sin dar monedas ni terminar el nivel; pistones y trompeta, sí', () => {
-    const heard = derive([ev('heard', { piece: 'christus-vincit:7-16' })]);
-    expect(heard.pieceSteps['christus-vincit:7-16']).toEqual(['oir']);
+    const heard = derive([ev('heard', { piece: 'christus-vincit:8-17', nb: 2 })]);
+    expect(heard.pieceSteps['christus-vincit:8-17']).toEqual(['oir']);
     expect(heard.earned).toBe(0);
-    expect(heard.piecesDone['christus-vincit:7-16']).toBeUndefined();
+    expect(heard.piecesDone['christus-vincit:8-17']).toBeUndefined();
     const st = derive([ev('heard', { piece: 'cromatica-a' }), ev('piece', { piece: 'cromatica-a', mode: 'pistones' }), ev('piece', { piece: 'cromatica-a', mode: 'trompeta' }), ev('piece', { piece: 'escalera', mode: 'pistones' })]);
     expect(st.pieceSteps['cromatica-a']).toEqual(['oir', 'pistones', 'trompeta']);
     expect(st.lastPiece).toBe('cromatica-a');
@@ -215,3 +215,16 @@ describe('niveles terminados', () => {
     expect(levelDone(derive([...right, ev('clef', { clef: 'fa' })]), l1)).toBe(false);
   });
 });
+
+describe('Christus Vincit ganó la 2.ª casilla', () => {
+  it('lo hecho con la numeración antigua cuenta en el trozo nuevo', () => {
+    const st = derive([ev('piece', { piece: 'christus-vincit:7-16', mode: 'pistones' }), ev('heard', { piece: 'christus-vincit:16-24' }), ev('piece', { piece: 'christus-vincit:0-7', mode: 'trompeta' })]);
+    expect(st.piecesDone['christus-vincit:8-17']).toBe(1);
+    expect(st.pieceSteps['christus-vincit:17-25']).toEqual(['oir']);
+    expect(st.piecesDone['christus-vincit:0-8']).toBe(1);
+    expect(levelDone(st, levelById('2-2')!)).toBe(true);
+    const nuevo = derive([ev('piece', { piece: 'christus-vincit:8-17', mode: 'pistones', nb: 2 })]);
+    expect(nuevo.piecesDone['christus-vincit:8-17']).toBe(1);
+  });
+});
+
