@@ -37,6 +37,7 @@ export interface State {
   pieceSteps: Record<string, PieceStep[]>; // id del trozo → pasos hechos
   lastPiece: string; // la última partitura en la que hizo algo
   rhythmDone: Record<string, number>;
+  refuerzosDone: Record<string, number>; // refuerzo del gato → cuándo se hizo por última vez
   levelsDone: string[]; // niveles de notas terminados alguna vez: un fallo al repasar no los vuelve a cerrar
   sheets: { ts: number; ok: number; total: number; piece: string }[];
   concerts: { ts: number; ok: number; total: number }[];
@@ -74,13 +75,12 @@ export const rewardNow = (st: State, type: GameEvent['type']): number => {
 export const INTERVALS = [0, 1, 2, 4, 8, 8];
 export const FAST_MS = 3500; // respuesta «fluida» para darla por dominada
 
-export const dayOf = (ts: number) => {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+// Siempre la hora de España: el servidor corre en UTC y tiene que contar los mismos días que el iPad.
+const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
+export const dayOf = (ts: number) => DAY_FMT.format(ts);
 
 export function emptyState(): State {
-  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, levelsDone: [], sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, refuerzosDone: {}, levelsDone: [], sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
 }
 
 const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
@@ -164,7 +164,9 @@ export function apply(st: State, e: GameEvent): void {
       break;
     }
     case 'session': {
-      st.sessions++;
+      // Un refuerzo no cuenta como sesión para el repaso espaciado: si no, adelantaría todos los repasos.
+      if (d.refuerzo) st.refuerzosDone[String(d.refuerzo)] = e.ts;
+      else st.sessions++;
       const day = dayOf(e.ts);
       st.sessionsByDay[day] = (st.sessionsByDay[day] ?? 0) + 1;
       st.secondsByDay[day] = (st.secondsByDay[day] ?? 0) + Math.min(1200, Number(d.secs) || 0);

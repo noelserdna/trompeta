@@ -5,6 +5,7 @@ import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
 import { currentLevel, dayOf, dueItems, levelDone, levelOpen, levelProgress } from '../state';
+import { currentRefuerzo, type Refuerzo } from '../analisis/refuerzo';
 import { cachedHomework, loadHomework, type Homework } from '../homework';
 import { excerpt } from '../music/score';
 import { loadPieces, pieceById } from '../pieces';
@@ -35,6 +36,10 @@ export async function openHomework(hw: Homework): Promise<void> {
   if (hw.notes.length) return sesion({ notes: hw.notes, title: 'Deberes de esta semana', onExit: () => (hw.piece ? void openHomeworkPiece(hw, back) : back()) });
   if (hw.piece) return openHomeworkPiece(hw, back);
   back();
+}
+
+export function openRefuerzo(r: Refuerzo): void {
+  sesion({ notes: r.notes ?? [], contrast: r.contrast, refuerzo: r.key, title: 'Refuerzo del gato', onExit: () => void inicio() });
 }
 
 async function openHomeworkPiece(hw: Homework, back: () => void): Promise<void> {
@@ -122,7 +127,6 @@ export async function inicio(): Promise<void> {
       h('div', { class: 'centro' },
         hwSlot,
         h('div', { class: 'atajos' },
-          shortcut('🔁', due ? `Repaso (${due})` : 'Repaso', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })),
           shortcut('💚', 'Mi gato', () => gato()),
           shortcut('📒', 'Mi cuaderno', () => void cuaderno()),
           shortcut('🥁', 'Ritmo', () => ritmo()),
@@ -139,12 +143,18 @@ export async function inicio(): Promise<void> {
   refresh();
   setTimeout(() => root.querySelector('.nivel.actual')?.scrollIntoView({ block: 'center' }), 60);
 
+  // «Hoy»: una sola propuesta. Mandan los deberes; si no hay, el refuerzo del gato; si no, el repaso.
+  const card = (icon: string, title: string, text: string, open: () => Promise<void> | void, cls = '') => {
+    const b = h('button', { class: `tarjeta deberes ${cls}` }, h('span', { class: 'icono' }, icon), h('div', {}, h('b', {}, title), h('span', {}, text)));
+    tap(b, go(() => follow(b, Promise.resolve(open()))));
+    return b;
+  };
   const paintHomework = (hw: Homework | null) => {
-    if (!hw || (!hw.notes.length && !hw.piece)) return hwSlot.replaceChildren();
-    const b = h('button', { class: 'tarjeta deberes' }, h('span', { class: 'icono' }, '📌'),
-      h('div', {}, h('b', {}, 'Deberes de esta semana'), h('span', {}, hw.text || hw.notes.map(nameOf).join(' · '))));
-    tap(b, go(() => follow(b, openHomework(hw))));
-    hwSlot.replaceChildren(b);
+    if (hw && (hw.notes.length || hw.piece)) return hwSlot.replaceChildren(card('📌', 'Deberes de esta semana', hw.text || hw.notes.map(nameOf).join(' · '), () => openHomework(hw)));
+    const r = currentRefuerzo(store.allEvents(), st);
+    if (r) return hwSlot.replaceChildren(card('🐾', 'El gato ha visto algo', r.line, () => openRefuerzo(r), 'refuerzo'));
+    if (due) return hwSlot.replaceChildren(card('🔁', 'Repaso', 'Las notas que toca recordar hoy', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })));
+    hwSlot.replaceChildren();
   };
   paintHomework(cachedHomework(p.id));
   paintHomework(await loadHomework(p.id));

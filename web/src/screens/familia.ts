@@ -2,6 +2,7 @@
 // que manda Daniel, se ve qué celebrar y qué practicar juntos, y se corrige la hoja escrita.
 import { h, tap } from '../ui/dom';
 import { aviso, button, screen, show, topBar } from '../ui/common';
+import { currentRefuerzo } from '../analisis/refuerzo';
 import { store } from '../store';
 import { familyCode } from '../api';
 import { SKILLS, itemKey, LEVELS } from '../music/curriculum';
@@ -133,6 +134,10 @@ export async function panel(): Promise<void> {
     h('p', {}, h('b', {}, 'Para celebrar: '), sum.celebrate.length ? `ya se sabe ${sum.celebrate.map(nameOf).join(', ')}. Díselo con detalle: «te he visto sacar ${nameOf(sum.celebrate[0])} a la primera».` : 'el simple hecho de ponerse. Elogia el esfuerzo, no el resultado.'),
     h('p', {}, h('b', {}, `Para practicar juntos (2 minutos, con ${theHorn()}): `), twoToPractise.length ? `${twoToPractise.map((n) => `${fullName(n, known)} (pistones ${valvesTag(n)})`).join(' y ')}. Que la diga, ponga los dedos sin soplar y luego la toque.` : `va por «${currentLevel(st).title}». Pídele que te enseñe las notas que ya conoce.`),
     confusion.length ? h('p', {}, h('b', {}, 'Dónde se lía: '), confusion.join('; ') + '.') : null,
+    (() => {
+      const r = currentRefuerzo(store.allEvents(), st);
+      return h('p', {}, h('b', {}, '🐾 Lo que ha visto el gato: '), r ? `${r.motive} Le ha puesto un refuerzo en la portada («${r.line}»), que se quita solo cuando lo hace.` : 'nada que reforzar ahora mismo.');
+    })(),
     h('p', { style: 'opacity:.75' }, `La app no corrige embocadura, respiración ni sonido: eso es cosa de ${teacher()}. Diez minutos con ${theHorn()} valen más que veinte de pantalla.`),
   );
 

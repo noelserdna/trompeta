@@ -8,7 +8,7 @@ import { tocar } from '../games/tocar';
 import { fullName, midiOf, nameOf, noteOf, placeWords, spokenFull, teacherLabel, valvesTag, valvesText } from '../games/words';
 import { buildSession, easyQuestion, type Question, type Target } from '../engine';
 import { store, uid } from '../store';
-import { dayOf, levelDone, rewardNow } from '../state';
+import { dayOf, getItem, levelDone, rewardNow } from '../state';
 import { playable, type Skill } from '../music/curriculum';
 import { displayName, fromMidi, fromShown, LETTER_NAMES, midi, note as mkNote, noteAtStep, parseNote, noteId, shown, staffStep, type Accidental, type Note } from '../music/notes';
 import { byHorn, instrumentNow, theHorn } from '../music/instrumento';
@@ -19,6 +19,7 @@ import { say, afterSpeech } from '../speech';
 
 export interface SessionOptions extends Target {
   title: string;
+  refuerzo?: string; // clave del refuerzo del gato que se está haciendo
   onExit: () => void;
 }
 
@@ -71,7 +72,7 @@ export function sesion(opts: SessionOptions): void {
     if (sessionLogged || idx === 0) return;
     sessionLogged = true;
     won += rewardNow(store.state, 'session');
-    store.emit('session', { sid, title: opts.title, level: opts.level?.id ?? null, n: idx, secs: Math.round((Date.now() - started) / 1000) });
+    store.emit('session', { sid, title: opts.title, level: opts.level?.id ?? null, n: idx, planned: queue.length, secs: Math.round((Date.now() - started) / 1000), ...(opts.refuerzo ? { refuerzo: opts.refuerzo } : {}) });
   }
 
   function prompt(text: string, small = ''): HTMLElement {
@@ -98,7 +99,8 @@ export function sesion(opts: SessionOptions): void {
     practiced.add(q.note);
     if (!ok) struggled.add(q.note);
     if (q.retry) return; // el reintento con ayuda es para aprender, no para puntuar
-    store.emit('answer', { item: q.item, ok, ms: Math.round(ms), helped: q.help, gave: gave ?? null, sid });
+    const src = opts.refuerzo ? 'refuerzo' : opts.level ? 'nivel' : opts.review ? 'repaso' : 'deberes';
+    store.emit('answer', { item: q.item, ok, ms: Math.round(ms), helped: q.help, gave: gave ?? null, sid, src, pos: idx, boxBefore: getItem(store.state, q.item).box });
   }
 
   /** Tras un fallo: la nota vuelve un poco después, y si van dos seguidos, entra una fácil. */
@@ -142,6 +144,7 @@ export function sesion(opts: SessionOptions): void {
       : q.kind === 'colocar' ? colocar(q)
       : q.kind === 'oido' ? oido(q.a, q.b)
       : q.kind === 'direccion' ? direccion(q.a, q.b)
+      : q.kind === 'compara' ? compara(q.a, q.b, q.skills)
       : seguido((q as { notes: string[] }).notes),
     );
   }
@@ -183,6 +186,37 @@ export function sesion(opts: SessionOptions): void {
           }),
         ),
         h('p', { style: 'font-size:20px;font-weight:700;opacity:.9;text-align:center' }, `Pon los dedos en tu ${instrumentNow()}, sin soplar.`),
+      ),
+    );
+  }
+
+  // ───────── Compara: dos notas que se cruzan ─────────
+  function compara(a: string, b: string, skills: Skill[]): HTMLElement {
+    const ks = [...known(), a, b];
+    const A = fullName(a, ks);
+    const B = fullName(b, ks);
+    const lines: string[] = [];
+    if (staffStep(parseNote(a)) === staffStep(parseNote(b))) {
+      // Mismo sitio en el papel: lo que cambia es la alteración (Fa y Fa♯, Si y Si♭).
+      const accWord = (id: string) => ({ 1: 'un sostenido (♯)', [-1]: 'un bemol (♭)', 0: '' } as Record<number, string>)[shown(parseNote(id)).acc];
+      const withAcc = [a, b].find((id) => shown(parseNote(id)).acc !== 0);
+      lines.push(`Las dos viven ${placeWords(a)}.`);
+      if (withAcc) lines.push(`Mira bien si hay ${accWord(withAcc)} delante o en la armadura: entonces es ${fullName(withAcc, ks)}.`);
+    } else lines.push(`${A} vive ${placeWords(a)}. ${B} vive ${placeWords(b)}.`);
+    if (skills.includes('pistones')) lines.push(`${A} se toca ${valvesText(a)}; ${B}, ${valvesText(b)}.`);
+    const text = `${A} y ${B} se parecen mucho. ¡Vamos a jugar a distinguirlas!`;
+    sayAgain = `${text} ${lines.join(' ')}`;
+    say(sayAgain);
+    const card = (id: string, name: string) => h('div', { class: 'tarjeta papel', style: 'flex:1;min-width:0' },
+      renderNotes({ notes: [parseNote(id)], labels: true, guides: true }).el,
+      h('div', { class: 'nombre-nota' }, name),
+      skills.includes('pistones') ? h('div', { class: 'etiqueta-hoja' }, `Pistones: ${valvesTag(id)}`) : null,
+      button(`🔊 Oír ${name}`, () => playWritten(midiOf(id), 1.4), 'claro peque'));
+    return h('div', { class: 'pregunta' },
+      h('div', { style: 'display:flex;gap:16px;width:100%' }, card(a, A), card(b, B)),
+      h('div', { class: 'manos' },
+        h('div', { class: 'enunciado' }, cat('senala', 100), h('div', {}, text, h('small', {}, lines.join(' ')))),
+        h('div', { class: 'opciones' }, button('¡Vamos!', next)),
       ),
     );
   }

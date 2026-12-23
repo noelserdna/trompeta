@@ -8,12 +8,14 @@ export type Question =
   | { kind: Skill; note: string; item: string; help: boolean; retry?: boolean }
   | { kind: 'oido'; a: string; b: string }
   | { kind: 'direccion'; a: string; b: string }
-  | { kind: 'seguido'; notes: string[] };
+  | { kind: 'seguido'; notes: string[] }
+  | { kind: 'compara'; a: string; b: string; skills: Skill[] };
 
 export interface Target {
   level?: Level;
   notes?: string[]; // deberes: notas elegidas por la familia
   review?: boolean;
+  contrast?: { a: string; b: string; skills: Skill[] }; // refuerzo: dos notas que se cruzan
 }
 
 export const SESSION_SIZE = 12;
@@ -34,6 +36,7 @@ function shuffle<T>(arr: T[], rng: Rng): T[] {
 const skillQ = (note: string, skill: Skill, help = false): Question => ({ kind: skill, note, item: itemKey(note, skill), help });
 
 export function buildSession(st: State, target: Target, rng: Rng = Math.random): Question[] {
+  if (target.contrast) return buildContrast(st, target.contrast, rng);
   const focus = target.level?.notes ?? target.notes ?? [];
   const fresh = focus.filter((n) => !st.introduced.includes(n)).slice(0, MAX_NEW);
   const known = new Set([...st.introduced, ...fresh]);
@@ -109,6 +112,27 @@ export function buildSession(st: State, target: Target, rng: Rng = Math.random):
   // Los rellenos, repartidos; nunca dos veces seguidas el mismo ítem.
   fillers.forEach((f, i) => mixed.splice(Math.min(mixed.length, Math.floor(((i + 1) * mixed.length) / (fillers.length + 1))), 0, f));
   return [...head, ...spread(mixed)];
+}
+
+/**
+ * Refuerzo de dos notas que se cruzan: primero las dos juntas, explicadas; después mezcladas pronto,
+ * que es lo que enseña a distinguirlas. Lee siempre; pistones si ya están abiertos para las dos.
+ */
+export function buildContrast(st: State, c: { a: string; b: string; skills: Skill[] }, rng: Rng = Math.random): Question[] {
+  const skills: Skill[] = ['leer'];
+  if (c.skills.includes('pistones') || [c.a, c.b].every((n) => skillOpen(st, n, 'pistones'))) skills.push('pistones');
+  const pool = [c.a, c.b].flatMap((n) => skills.map((sk) => skillQ(n, sk)));
+  // Cada pregunta dos o tres veces, intercaladas y sin la misma nota dos veces seguidas.
+  const rounds = skills.length > 1 ? 2 : 4;
+  const list: Question[] = [];
+  for (let r = 0; r < rounds; r++) list.push(...shuffle(pool, rng).map((q) => ({ ...q })));
+  const out: Question[] = [{ kind: 'compara', a: c.a, b: c.b, skills }];
+  while (list.length) {
+    const prev = out[out.length - 1];
+    const i = list.findIndex((q) => !('note' in prev) || !('note' in q) || q.note !== prev.note);
+    out.push(...list.splice(i < 0 ? 0 : i, 1));
+  }
+  return out.slice(0, SESSION_SIZE);
 }
 
 /** Evita repetir el mismo ítem dos veces seguidas cuando hay alternativa. */
