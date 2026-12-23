@@ -193,3 +193,20 @@ describe('pasos de una partitura', () => {
     expect(st.lastPiece).toBe('cromatica-a');
   });
 });
+
+describe('niveles terminados', () => {
+  it('un fallo al repasar una nota no vuelve a cerrar su nivel ni los siguientes', () => {
+    const l1 = LEVELS[0];
+    const right = l1.notes.flatMap((nt) => ['leer', 'pistones'].flatMap((sk) => [ev('answer', { item: itemKey(nt, sk as never), ok: true, ms: 1000 }), ev('answer', { item: itemKey(nt, sk as never), ok: true, ms: 1000 })]));
+    const st = derive(right);
+    expect(levelDone(st, l1)).toBe(true);
+    const after = derive([...right, ev('answer', { item: itemKey(l1.notes[0], 'leer'), ok: false, ms: 1000 })]);
+    expect(levelDone(after, l1)).toBe(true);
+    expect(currentLevel(after).id).not.toBe(l1.id);
+  });
+  it('cambiar de clave sí vuelve a empezar los niveles de notas', () => {
+    const l1 = LEVELS[0];
+    const right = l1.notes.flatMap((nt) => ['leer', 'pistones'].flatMap((sk) => [ev('answer', { item: itemKey(nt, sk as never), ok: true, ms: 1000 }), ev('answer', { item: itemKey(nt, sk as never), ok: true, ms: 1000 })]));
+    expect(levelDone(derive([...right, ev('clef', { clef: 'fa' })]), l1)).toBe(false);
+  });
+});

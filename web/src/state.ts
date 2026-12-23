@@ -37,6 +37,7 @@ export interface State {
   pieceSteps: Record<string, PieceStep[]>; // id del trozo → pasos hechos
   lastPiece: string; // la última partitura en la que hizo algo
   rhythmDone: Record<string, number>;
+  levelsDone: string[]; // niveles de notas terminados alguna vez: un fallo al repasar no los vuelve a cerrar
   sheets: { ts: number; ok: number; total: number; piece: string }[];
   concerts: { ts: number; ok: number; total: number }[];
   earned: number; // monedas ganadas practicando
@@ -79,7 +80,7 @@ export const dayOf = (ts: number) => {
 };
 
 export function emptyState(): State {
-  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, levelsDone: [], sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
 }
 
 const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
@@ -124,6 +125,7 @@ export function apply(st: State, e: GameEvent): void {
     case 'clef':
       // Cambia de clave: las notas están en otro sitio, así que leerlas y escribirlas empieza de nuevo.
       st.introduced = [];
+      st.levelsDone = [];
       for (const key of Object.keys(st.items)) if (!key.endsWith('|pistones')) delete st.items[key];
       break;
     case 'intro': {
@@ -155,6 +157,10 @@ export function apply(st: State, e: GameEvent): void {
       it.due = st.sessions + (ok ? INTERVALS[it.box] : 1);
       it.lastTs = e.ts;
       it.lastMs = Number(d.ms) || 0;
+      if (ok) {
+        const note = key.split('|')[0];
+        for (const l of LEVELS) if (l.kind === 'notas' && l.notes.includes(note) && !st.levelsDone.includes(l.id) && notesLearnt(st, l)) st.levelsDone.push(l.id);
+      }
       break;
     }
     case 'session': {
@@ -215,6 +221,11 @@ export function mastered(st: State, key: string): boolean {
 export function levelDone(st: State, level: Level): boolean {
   if (level.kind === 'pieza') return (st.piecesDone[`${level.piece!.id}:${level.piece!.from}-${level.piece!.to}`] ?? 0) > 0;
   if (level.kind === 'escalera') return (st.piecesDone['escalera'] ?? 0) > 0;
+  return st.levelsDone.includes(level.id) || notesLearnt(st, level);
+}
+
+/** Cada nota del nivel, leída y con pistones, lleva dos aciertos seguidos (o está bien sabida). */
+function notesLearnt(st: State, level: Level): boolean {
   return level.notes.every((n) => (['leer', 'pistones'] as Skill[]).every((sk) => {
     const it = getItem(st, itemKey(n, sk));
     return it.streak >= 2 || it.box >= 3;
@@ -223,7 +234,7 @@ export function levelDone(st: State, level: Level): boolean {
 
 /** Avance de un nivel de notas, de 0 a 1, para pintar el mapa. */
 export function levelProgress(st: State, level: Level): number {
-  if (level.kind !== 'notas') return levelDone(st, level) ? 1 : 0;
+  if (level.kind !== 'notas' || levelDone(st, level)) return levelDone(st, level) ? 1 : 0;
   const parts = level.notes.flatMap((n) => (['leer', 'pistones'] as Skill[]).map((sk) => Math.min(2, Math.max(getItem(st, itemKey(n, sk)).streak, getItem(st, itemKey(n, sk)).box >= 3 ? 2 : 0)) / 2));
   return parts.reduce((a, b) => a + b, 0) / parts.length;
 }
