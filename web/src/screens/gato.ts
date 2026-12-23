@@ -24,7 +24,7 @@ export const FOODS: Food[] = [
   { id: 'tarta', icon: '🍰', name: 'Tarta', price: 8, yum: '¡Una fiesta en mi barriga!' },
 ];
 interface Thing { id: string; name: string; price: number; him?: string }
-export const SUITS: Thing[] = [{ id: 'esmoquin', name: 'Esmoquin', price: 60 }, { id: 'abejita', name: 'Abejita', price: 60 }];
+export const SUITS: Thing[] = [{ id: 'esmoquin', name: 'Esmoquin', price: 60 }, { id: 'abejita', name: 'Abejita', price: 60 }, { id: 'pirata', name: 'Pirata', price: 60 }, { id: 'astronauta', name: 'Astronauta', price: 60 }];
 export const HORNS: Thing[] = [
   { id: 'negra', name: 'Negra', him: 'Negro', price: 40 },
   { id: 'plata', name: 'Plata', price: 40 },

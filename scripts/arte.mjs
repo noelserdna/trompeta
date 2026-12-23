@@ -15,7 +15,7 @@ mkdirSync(ORANGE, { recursive: true });
 const POSES = ['toca', 'celebra', 'animo', 'escucha', 'senala', 'duerme', 'saluda', 'cara', 'come', 'corre', 'acecha', 'atrapa'];
 const NO_HORN = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 const GREEN = ['come', 'corre', 'acecha', 'atrapa']; // dibujadas ya con los ojos verdes
-const SUITS = ['', '-esmoquin', '-abejita'];
+const SUITS = ['', '-esmoquin', '-abejita', '-pirata', '-astronauta'];
 // Degradado de cada trompeta, de la sombra al brillo.
 const COLORS = {
   negra: ['#050509', '#2c2e40', '#e9edff'],
@@ -102,6 +102,44 @@ function orangeFur(d, W, H, suit, base, tabby) {
       for (let i = 0; i < W * H; i++) if (z[i]) keep[i] = 1;
     }
   }
+  // El sombrero de pirata es negro sobre la cabeza negra: se distingue por el ribete dorado y la estrella.
+  // Lo oscuro encima del ribete es la copa; lo de debajo se rellena desde la estrella hasta el contorno.
+  if (suit === '-pirata') {
+    let eyeTop = H;
+    for (let i = 0; i < W * H; i++) if (keep[i]) { eyeTop = Math.floor(i / W); break; }
+    const dark = (i) => d[i * 4 + 3] > 200 && Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) < 115;
+    for (const part of goldParts(d, W, H)) {
+      if (part.px.length < 150 || part.px.length > 6000) continue;
+      const xs = part.px.map((q) => q % W), ys = part.px.map((q) => (q / W) | 0);
+      const my = ys.reduce((a, b) => a + b, 0) / ys.length;
+      if (my > eyeTop) continue;
+      const low = new Map();
+      for (const q of part.px) { const x = q % W, y = (q / W) | 0; if (!(low.get(x) >= y)) low.set(x, y); }
+      for (const [x, y0] of low) for (let y = y0; y >= 0; y--) {
+        const i = y * W + x;
+        if (d[i * 4 + 3] < 8) break;
+        if (dark(i)) keep[i] = 1;
+      }
+    }
+    // La estrella del sombrero: una mancha clara y redonda por encima de los ojos.
+    const stars = regions(d, W, H, (r, g, b) => Math.min(r, g, b) > 165 && Math.max(r, g, b) - Math.min(r, g, b) < 45).filter((st) => {
+      if (st.length < 200 || st.length > 700) return false;
+      const xs = st.map((q) => q % W), ys = st.map((q) => (q / W) | 0);
+      const w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1;
+      return w / h > 0.6 && w / h < 1.7 && Math.max(...ys) < eyeTop;
+    });
+    for (const st of stars) {
+      const fill = new Uint8Array(W * H), q = [];
+      const ok = (k) => !fill[k] && dark(k) && Math.max(d[k * 4], d[k * 4 + 1], d[k * 4 + 2]) > 20;
+      const ring = grow(st, W, H, 5);
+      for (let k = 0; k < W * H; k++) if (ring[k] && ok(k)) { fill[k] = 1; q.push(k); }
+      for (let at = 0; at < q.length && q.length < 40000; at++) for (const k of [q[at] - 1, q[at] + 1, q[at] - W, q[at] + W]) if (ok(k)) { fill[k] = 1; q.push(k); }
+      if (q.length >= 40000 || q.length < 2500) continue; // una mano o un brillo del metal no son el sombrero
+      const z = grow(q, W, H, 3);
+      for (let i = 0; i < W * H; i++) if (z[i] && dark(i)) keep[i] = 1;
+      for (const p of st) keep[p] = 1;
+    }
+  }
   // El traje de abeja tiene rayas casi negras, pero marrones: se ve en la media de su alrededor.
   const brown = new Uint8Array(W * H);
   if (suit === '-abejita') for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) {
@@ -126,7 +164,9 @@ function orangeFur(d, W, H, suit, base, tabby) {
     const far = b >= r && mx < 75 ? (mx - mn) / 2.4 : mx - mn;
     const w = Math.max(0, Math.min(1, (13 - far) / 5)) * Math.max(0, Math.min(1, (95 - mx) / 15));
     if (!w) continue;
-    if (cat) { out.push([i, paint, w]); continue; }
+    // El disfraz de pirata quita el collar: donde la postura base tenía collar turquesa va pelo.
+    const collar = suit === '-pirata' && paint[1] > paint[0] + 30 && paint[2] > paint[0] + 20;
+    if (cat && !collar) { out.push([i, paint, w]); continue; }
     const l = (r + g + b) / 3;
     const k = FUR.findIndex(([v]) => v > l);
     const [[a, A], [z, Z]] = [FUR[k - 1], FUR[k]];
@@ -171,7 +211,7 @@ for (const pose of POSES) {
     await write(orange, `${ORANGE}${pose}${suit}.webp`);
     if (NO_HORN.includes(pose)) { console.log(pose + suit); continue; }
 
-    const parts = goldParts(d, W, H, suit === '-abejita' ? near : null);
+    const parts = goldParts(d, W, H, suit && suit !== '-esmoquin' ? near : null);
     const main = parts[0];
     const zone = grow(main.px, W, H, 26);
     // Con la trompeta van los trozos sueltos que la tocan (los que separan los dedos), no la estrella.
