@@ -43,6 +43,9 @@ await press(`[data-inst="${instrument}"]`);
 await pause(300);
 await snap('gato');
 await press(`[data-gato="${fur}"]`);
+await page.waitForSelector('text=¿Quieres una clave secreta?');
+await snap('clave');
+await press('.btn:has-text("Ahora no")');
 await page.waitForSelector('.inicio');
 await pause(500);
 if (instrument === 'bombardino' && clef !== 'fa') {

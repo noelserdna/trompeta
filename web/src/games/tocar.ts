@@ -8,8 +8,11 @@ import { playWritten } from '../audio/player';
 import { micSupported, startListening, stopListening } from '../audio/listen';
 import { say } from '../speech';
 import { hornIcon } from '../ui/common';
-import { displayName, fromMidi, midi, parseNote } from '../music/notes';
-import { sameValves, valvesFor, valvesForMidi } from '../music/fingerings';
+import { midi, parseNote } from '../music/notes';
+import { valvesFor } from '../music/fingerings';
+import { advice, classify } from '../music/afinacion';
+import { createAfinador } from '../ui/afinador';
+import { oido } from '../ui/oido';
 import { fullName, valvesText } from './words';
 
 export interface PlayResult {
@@ -31,8 +34,14 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
   const valves = createValves();
   valves.lock(true);
   const status = h('div', { class: 'oyendo' });
+  const tuner = createAfinador();
+  const ear = oido();
+  const tip = h('span', {});
+  let busy = false; // entre el acierto y la nota siguiente
 
   const finish = () => {
+    ear.destroy();
+    tuner.destroy();
     stopListening();
     onDone({ notes, mic: usedMic, heard, secs: Math.round((Date.now() - started) / 1000) });
   };
@@ -45,20 +54,22 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
   async function enableMic() {
     try {
       await startListening((hd) => {
+        if (busy) return;
         const target = midi(parseNote(notes[i]));
         if (hd.written === target) {
           heard++;
+          busy = true;
           confettiBurst();
-          status.replaceChildren(h('span', {}, `¡Te oigo! ${fullName(notes[i], known)} `, hornIcon()));
-          setTimeout(advance, 900);
-        } else if (hd.written >= 54 && hd.written <= 84 && sameValves(valvesForMidi(hd.written), valvesFor(parseNote(notes[i])))) {
-          // Misma posición, otro «piso»: los dedos están bien, falta ajustar el aire.
-          const msg = hd.written > target ? 'Pistones bien. Sopla más suave y relajada.' : 'Pistones bien. Sopla con un poco más de aire.';
-          status.replaceChildren(h('span', {}, msg));
-        } else {
-          status.replaceChildren(h('span', {}, `Te oigo ${displayName(fromMidi(hd.written))}. Mira los pistones.`));
+          tuner.flash();
+          tip.replaceChildren(`¡Te oigo! ${fullName(notes[i], known)} `, hornIcon());
+          setTimeout(() => {
+            busy = false;
+            advance();
+          }, 900);
+        } else if (hd.written >= 40 && hd.written <= 90) {
+          tip.textContent = advice(classify(hd.written, target, hd.cents), hd.written, target);
         }
-      });
+      }, undefined, { onPitch: (f) => tuner.push(f) });
       micOn = true;
       usedMic = true;
       render();
@@ -72,7 +83,9 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
     const v = valvesFor(parseNote(id));
     valves.set(v);
     paper.replaceChildren(renderNotes({ notes: [parseNote(id)] }).el, h('div', { class: 'nombre-nota' }, fullName(id, known)));
-    status.replaceChildren(micOn ? h('span', { class: 'punto' }) : '', micOn ? h('span', {}, 'Te escucho… toca una nota larga.') : '');
+    tuner.set(midi(parseNote(id)));
+    tip.textContent = micOn ? 'Toca una nota larga: el afinador te dice si vas aguda o grave.' : '';
+    status.replaceChildren(...(micOn ? [tuner.el, h('div', { class: 'oyendo-texto' }, ear.el, tip)] : []));
     hands.replaceChildren(
       h('div', { class: 'enunciado' }, cat('toca', 90), h('div', {}, `Toca ${fullName(id, known)}`, h('small', {}, `${i + 1} de ${notes.length} · ${valvesText(id)}`))),
       valves.el,
@@ -86,5 +99,12 @@ export function tocar(notes: string[], known: string[], onDone: (r: PlayResult) 
     say(`Toca ${fullName(id, known)}.`);
   }
   render();
-  return { el, stop: stopListening };
+  return {
+    el,
+    stop: () => {
+      ear.destroy();
+      tuner.destroy();
+      stopListening();
+    },
+  };
 }

@@ -25,6 +25,7 @@ import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
 import { ajustar } from './ajustar';
 import { perfiles } from './perfiles';
+import { crearClave, quitarClave, setSkipped, skipped } from '../pin';
 
 const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
 const CHROMATIC_DOWN = 'Sib4 Lab4 Solb4 Mib4 Reb4'.split(' ');
@@ -286,7 +287,31 @@ export async function panel(): Promise<void> {
   paintIa(cachedIa(p.id));
   void loadIa(p.id).then(paintIa);
 
-  body.replaceChildren(week, homework, table, sheet, forTeacher, iaBox, settings);
+  const lock = h('section', { class: 'tarjeta' });
+  const paintLock = () => {
+    const cur = store.profile!;
+    lock.replaceChildren(h('h2', {}, `🔒 Clave secreta de ${cur.nick}`),
+      h('p', {}, cur.pin
+        ? 'Tiene clave: se pide al elegir la cuenta, al volver a la app tras 5 minutos fuera y tras 15 minutos sin tocarla (nunca a mitad de una lección). Si se olvida, se quita con el PIN de mayores.'
+        : 'Sin clave: cualquiera puede entrar en esta cuenta. Con una clave de cuatro dibujos, nadie más entra sin saberla.'),
+      h('div', { class: 'chips', style: 'align-items:center' },
+        button(cur.pin ? 'Cambiar la clave' : 'Poner clave', async () => {
+          await crearClave(cur);
+          paintLock();
+        }, 'claro peque'),
+        cur.pin ? button('Quitar la clave', async () => {
+          await quitarClave(cur);
+          paintLock();
+        }, 'fantasma peque') : null,
+        cur.pin ? button(skipped(cur.id) ? 'En este dispositivo: no se pide' : 'En este dispositivo: se pide', () => {
+          setSkipped(cur.id, !skipped(cur.id));
+          paintLock();
+        }, 'claro peque') : null,
+      ));
+  };
+  paintLock();
+
+  body.replaceChildren(week, homework, table, sheet, forTeacher, iaBox, lock, settings);
 }
 
 /** Ajustes del refuerzo con IA de una cuenta. La clave se escribe aquí y no vuelve nunca del servidor. */

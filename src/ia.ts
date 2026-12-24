@@ -19,12 +19,12 @@ const STUCK_MS = 15 * 60_000; // un análisis «en curso» más tiempo que esto 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
-const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+export const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 // ───────── PIN de mayores ─────────
 
-async function pinHash(pin: string, salt: Uint8Array): Promise<string> {
+export async function pinHash(pin: string, salt: Uint8Array): Promise<string> {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100_000 }, base, 256);
   return b64(new Uint8Array(bits));
@@ -36,7 +36,7 @@ async function pinStored(env: IaEnv): Promise<{ salt: string; hash: string } | n
 }
 
 /** Comprueba el PIN. Los intentos fallidos gastan el mismo límite que el código de familia. */
-async function checkPin(env: IaEnv, pin: unknown, ip: string): Promise<'ok' | 'sin_pin' | 'pin' | 'demasiados_intentos'> {
+export async function checkPin(env: IaEnv, pin: unknown, ip: string): Promise<'ok' | 'sin_pin' | 'pin' | 'demasiados_intentos'> {
   const stored = await pinStored(env);
   if (!stored) return 'sin_pin';
   if (typeof pin !== 'string' || !/^\d{4,6}$/.test(pin)) return 'pin';

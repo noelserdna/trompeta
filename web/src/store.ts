@@ -14,6 +14,7 @@ export interface Profile {
   instrument?: Instrument; // sin valor = trompeta (cuentas guardadas antes de que hubiera elección)
   clef?: Clef;
   fur?: Fur; // sin valor = negro
+  pin?: string | null; // clave secreta: {salt, hash} en JSON (se comprueba en el dispositivo)
 }
 
 /** Pone la app entera en el instrumento y la clave de la cuenta. */
@@ -120,6 +121,12 @@ class Store {
     tune(next);
   }
 
+  /** Guarda en el dispositivo la clave nueva (o ninguna) de una cuenta. */
+  setPinLocal(id: string, pin: string | null): void {
+    write(K.profiles, this.cachedProfiles().map((x) => (x.id === id ? { ...x, pin } : x)));
+    if (this.profile?.id === id) this.profile = { ...this.profile, pin };
+  }
+
   async deleteProfile(id: string): Promise<void> {
     await api(`/profiles/${id}`, { method: 'DELETE' });
     write(K.profiles, this.cachedProfiles().filter((p) => p.id !== id));
@@ -155,6 +162,7 @@ class Store {
   }
 
   leave(): void {
+    if (this.profile) localStorage.removeItem(`trompeta.abierto.${this.profile.id}`); // la próxima vez, la clave
     this.profile = null;
     tune(null);
     this.state = emptyState(); // el gato del siguiente jugador no lleva la ropa del anterior

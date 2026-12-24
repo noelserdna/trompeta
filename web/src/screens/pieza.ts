@@ -6,10 +6,13 @@ import { renderScore, type ScoreView } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { beatsAt, timeAt, timeline, type Score, type TimedEv } from '../music/score';
 import { instrumentNow } from '../music/instrumento';
-import { displayName, fromMidi, midi, soundingMidi } from '../music/notes';
-import { sameValves, soundingWith, valvesFor, valvesForMidi, valvesLabel } from '../music/fingerings';
+import { displayName, midi, soundingMidi } from '../music/notes';
+import { sameValves, soundingWith, valvesFor, valvesLabel } from '../music/fingerings';
 import { playSequence, playWritten, resumeAudio, unlockAudio, type Playing, type SeqItem } from '../audio/player';
 import { startListening, stopListening } from '../audio/listen';
+import { createAfinador } from '../ui/afinador';
+import { oido, type Oido } from '../ui/oido';
+import { advice, classify } from '../music/afinacion';
 import { MAX_PLAY_MIDI } from '../music/curriculum';
 import { PIECE_NUMBERING, rewardNow, type PieceStep } from '../state';
 import { store } from '../store';
@@ -58,8 +61,13 @@ export function pieza(opts: PieceOptions): void {
   const count = h('div', { class: 'cuenta-atras' });
   const root = screen(topBar(opts.title ?? score.title, () => opts.onExit(), pulse), paper, status, controls, count);
 
+  let earNow: Oido | null = null;
+  let tunerNow: { destroy(): void } | null = null;
   const stopAll = () => {
     runId++;
+    earNow?.destroy();
+    tunerNow?.destroy();
+    earNow = tunerNow = null;
     clearTimeout(timer);
     playing.forEach((p) => p.stop());
     playing = [];
@@ -339,70 +347,62 @@ export function pieza(opts: PieceOptions): void {
     paint();
   }
 
-  // Con el instrumento: el micrófono escucha, dice si va bien o qué cambiar, y avanza solo al acertar.
-  // Nunca cuenta fallos. Las notas repetidas se cuentan al picarlas otra vez (golpe de lengua).
+  // Con el instrumento: el micrófono escucha, el afinador enseña lo lejos que está, el texto dice qué
+  // cambiar, y al acertar avanza solo. Nunca cuenta fallos. Las notas repetidas se cuentan al picarlas.
   async function stepTrumpet() {
-    let micOn = false;
     stopAll();
     mode = 'trompeta';
     step = 0;
     const run = runId;
     const target = () => sounding[step];
-    const meter = h('span', { class: 'nivel-mic', 'aria-hidden': 'true' }, h('i'));
-    const fill = meter.firstChild as HTMLElement;
+    const tuner = createAfinador();
+    const ear = oido();
+    earNow = ear;
+    tunerNow = tuner;
+    const catSlot = h('span', {}, cat('escucha', 56));
     const line = h('span', {});
     const tip = h('small', { class: 'pista-mic' });
-    let heardAt = performance.now();
+    const box = h('div', { class: 'enunciado guia tocala' }, tuner.el, catSlot, h('div', {}, ear.el, line, tip));
     let praise = 0;
     const paint = (msg?: string) => {
       follow(target().index);
       const n = target().ev.note!;
+      tuner.set(midi(n));
       line.textContent = `Toca ${displayName(n)} · pistones ${valvesLabel(valvesFor(n))} · ${step + 1} de ${sounding.length}`;
       tip.textContent = msg ?? '';
-      status.replaceChildren(h('div', { class: 'enunciado guia tocala' }, cat(msg?.startsWith('✓') ? 'celebra' : 'escucha', 56), h('div', {}, ...(micOn ? [meter] : []), line, tip)));
+      catSlot.replaceChildren(cat(msg?.startsWith('✓') ? 'celebra' : 'escucha', 56));
+      if (!box.isConnected) status.replaceChildren(box);
     };
     const next = (msg?: string) => {
       step++;
       rewind(sounding[step - 1], sounding[step]);
-      if (step >= sounding.length) complete('trompeta');
-      else paint(msg);
+      if (step >= sounding.length) {
+        complete('trompeta');
+      } else paint(msg);
     };
     controls.replaceChildren(button('Ya la toqué ⏭', () => next(), 'peque'), back());
-    tell('escucha', 'Encendiendo el micrófono…');
-    const quiet = window.setInterval(() => {
-      if (run !== runId) return clearInterval(quiet);
-      if (micOn && performance.now() - heardAt > 8000) {
-        tip.textContent = 'No te oigo: acércate al micrófono y sopla fuerte.';
-        heardAt = performance.now();
-      }
-    }, 1000);
+    paint();
+    tip.textContent = 'Encendiendo el micrófono…';
     try {
       await startListening((hd) => {
         if (mode !== 'trompeta' || run !== runId || step >= sounding.length) return;
-        const n = target().ev.note!;
-        const want = midi(n);
+        const want = midi(target().ev.note!);
+        const c = classify(hd.written, want, hd.cents);
         if (hd.written === want) {
           view.mark(target().index, 'bien');
-          const tune = hd.cents > 30 ? ' Un pelín alta.' : hd.cents < -30 ? ' Un pelín baja.' : '';
+          tuner.flash();
+          const tune = c === 'alta' ? ' Un pelín alta.' : c === 'baja' ? ' Un pelín baja.' : '';
           next(`✓ ¡Bien! ${['Esa es.', 'Perfecta.', '¡Muy bien!'][praise++ % 3]}${tune}`);
-        } else if (hd.written >= 48 && hd.written <= 86 && sameValves(valvesForMidi(hd.written), valvesFor(n))) {
+        } else if (hd.written >= 40 && hd.written <= 90) {
           view.mark(target().index, 'casi');
-          paint(hd.written > want ? 'Pistones bien, pero te sale más aguda: sopla más suave.' : 'Pistones bien, pero te sale más grave: un poco más de aire.');
-        } else {
-          view.mark(target().index, 'casi');
-          paint(`Te oigo ${displayName(fromMidi(hd.written))}. Busca ${displayName(n)} (${valvesLabel(valvesFor(n))}): ${hd.written > want ? 'más grave' : 'más aguda'}.`);
+          tip.textContent = advice(c, hd.written, want);
         }
-      }, (level, sounding) => {
-        fill.style.width = `${Math.min(100, Math.round(level * 900))}%`;
-        if (sounding || level > 0.02) heardAt = performance.now();
-      }, { repeat: true });
+      }, undefined, { repeat: true, onPitch: (f) => mode === 'trompeta' && run === runId && tuner.push(f) });
       if (mode !== 'trompeta' || run !== runId) return stopListening(); // ha vuelto atrás mientras se pedía permiso
-      micOn = true;
-      heardAt = performance.now();
-      paint('Te escucho. Toca la nota naranja.');
+      tip.textContent = 'Te escucho. Toca la nota del centro: el gato sube si va aguda y baja si va grave.';
     } catch {
       if (mode !== 'trompeta') return;
-      status.replaceChildren(h('span', {}, 'No puedo usar el micrófono. Puedes tocar y pulsar «Ya la toqué».'));
+      tip.textContent = 'No puedo usar el micrófono. Puedes tocar y pulsar «Ya la toqué».';
     }
   }
 

@@ -763,13 +763,6 @@ p {
   font-weight: 800;
   min-height: 56px;
 }
-.oyendo .punto {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #e4572e;
-  animation: latir 1s infinite;
-}
 
 /* Fin de sesión, listas y zona de mayores */
 .centro-col {
@@ -1958,5 +1951,68 @@ img.tocable.pulsado {
   text-align: center;
 }
 .tocala small.pista-mic { display: block; min-height: 1.3em; font-weight: 700; }
-.nivel-mic { display: block; width: 8rem; height: 0.45rem; border-radius: 1rem; background: rgba(255, 255, 255, 0.28); overflow: hidden; margin-bottom: 0.3rem; }
-.nivel-mic i { display: block; height: 100%; width: 0; background: #3fbf6f; transition: width 80ms linear; }
+
+/* «Te estoy escuchando»: oreja con ondas que crecen con el sonido. */
+.oido { --nivel: 0; display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 10px; border-radius: 999px; border: 0; font: inherit; font-size: 17px; font-weight: 800; color: #fff; background: #2a9d8f; cursor: default; transition: background 0.25s; }
+.oido .oreja { width: 40px; height: 27px; stroke: currentColor; overflow: visible; }
+.oido .tachado { display: none; }
+.oido .onda { opacity: calc(0.15 + var(--nivel) * 0.85); transform-origin: 34px 16px; transform: scale(calc(0.75 + var(--nivel) * 0.45)); transition: opacity 80ms linear, transform 80ms linear; }
+.oido .o1 { opacity: calc(var(--nivel) * 1.6 - 0.25); }
+.oido .o2 { opacity: calc(var(--nivel) * 2 - 0.9); }
+.oido[data-estado='parado'] { display: none; }
+.oido[data-estado='pidiendo'] { background: #e9a23b; animation: latir 1s infinite; }
+.oido[data-estado='silencio'] { animation: respirar 2.4s ease-in-out infinite; }
+.oido[data-estado='sonido'] { background: #2a9d8f; }
+.oido.nota { background: #3fbf6f; }
+.oido[data-estado='denegado'], .oido[data-estado='cortado'] { background: #8a8fa3; cursor: pointer; }
+.oido[data-estado='denegado'] .tachado, .oido[data-estado='cortado'] .tachado { display: inline; }
+.oido[data-estado='denegado'] .onda, .oido[data-estado='cortado'] .onda { display: none; }
+.oido.compacto { padding: 6px 10px; }
+@keyframes respirar { 0%, 100% { opacity: 0.8; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .oido, .oido .onda { animation: none !important; transition: none; } }
+
+/* Afinador en columna: centro verde, extremos lejos. */
+.afinador { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.afinador .af-tope { font-size: 11px; font-weight: 700; opacity: 0.7; }
+.af-col { position: relative; width: 58px; height: 150px; border-radius: 16px; background: linear-gradient(#7d8ab3 0%, #e9b54a 38%, #e9b54a 62%, #7d8ab3 100%); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.35); overflow: visible; }
+.af-verde { position: absolute; left: 0; right: 0; background: #3fbf6f; border-radius: 6px; }
+.af-centro { position: absolute; left: -4px; right: -4px; top: 50%; height: 3px; margin-top: -1.5px; background: #fff; border-radius: 2px; }
+.af-marca { position: absolute; left: 6px; right: 6px; height: 0; border-top: 3px dashed rgba(255, 255, 255, 0.75); }
+.af-aguja { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: top 60ms linear; }
+.af-aguja .gato { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+.af-raya { position: absolute; left: -34px; width: 68px; top: -2.5px; height: 5px; background: #1b1b2f; border-radius: 3px; box-shadow: 0 0 0 2px #fff; }
+.af-cents { position: absolute; right: 40px; top: -10px; font-size: 13px; font-weight: 800; white-space: nowrap; }
+.af-flecha { position: absolute; left: 0; right: 0; text-align: center; font-size: 16px; color: #fff; display: none; }
+.af-flecha.arriba { top: -4px; }
+.af-flecha.abajo { bottom: -4px; }
+.afinador.fuera-arriba .af-flecha.arriba, .afinador.fuera-abajo .af-flecha.abajo { display: block; }
+.af-nota { position: absolute; left: 74px; top: 50%; transform: translateY(-50%); font-size: 15px; font-weight: 800; white-space: nowrap; }
+.afinador { margin: 0 40px; }
+.tocala > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.afinador[data-zona='silencio'] .af-aguja { opacity: 0.3; transition: top 600ms ease-out, opacity 300ms; }
+.afinador[data-zona='verde'] .af-col { box-shadow: inset 0 0 0 3px #3fbf6f, 0 0 12px rgba(63, 191, 111, 0.8); }
+.afinador.acierto .af-col { animation: acierto-af 300ms ease-out; }
+@keyframes acierto-af { from { box-shadow: 0 0 0 10px rgba(63, 191, 111, 0.9); } }
+.oyendo .oyendo-texto { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.oido-fila { display: flex; justify-content: center; margin: 4px 0; }
+
+/* Clave secreta: teclado de nueve dibujos. */
+.velo-clave { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; background: rgba(20, 22, 50, 0.78); backdrop-filter: blur(4px); }
+.clave { background: var(--crema, #fff8e7); color: #1b1b2f; border-radius: 28px; padding: 22px 26px; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 94vw; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+.clave h2 { font-size: 26px; margin: 0; text-align: center; }
+.clave p { margin: 0; text-align: center; max-width: 380px; font-weight: 700; }
+.clave-gato { width: 72px; height: 72px; }
+.clave-fila { display: flex; align-items: center; gap: 16px; }
+.clave-puntos { display: flex; gap: 14px; }
+.clave-puntos span { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #2a9d8f; }
+.clave-puntos span.lleno { background: #2a9d8f; }
+.clave-borrar { border: 0; background: none; font-size: 28px; padding: 4px 8px; cursor: pointer; color: #555; }
+.clave-msg { min-height: 1.4em; }
+.clave-teclas { display: grid; grid-template-columns: repeat(3, 84px); gap: 12px; }
+.clave-tecla { width: 84px; height: 84px; border-radius: 22px; border: 0; background: #fff; box-shadow: 0 4px 0 #d9cfb8; font-size: 44px; cursor: pointer; }
+.clave-tecla:active { transform: translateY(3px); box-shadow: 0 1px 0 #d9cfb8; }
+.clave.temblor { animation: temblor 0.4s; }
+@keyframes temblor { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+.perfil .candado { font-size: 0.8em; }
+@media (max-height: 640px) { .clave-teclas { grid-template-columns: repeat(3, 64px); } .clave-tecla { width: 64px; height: 64px; font-size: 34px; } .clave-gato { display: none; } }
+.clave .btn.fantasma { color: #3b3f6b; background: #ece3cc; }

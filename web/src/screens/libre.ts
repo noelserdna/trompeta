@@ -7,14 +7,19 @@ import { startListening, stopListening } from '../audio/listen';
 import { displayName, fromMidi } from '../music/notes';
 import { valvesForMidi, valvesLabel } from '../music/fingerings';
 import { inicio } from './inicio';
+import { oido } from '../ui/oido';
 
 export function libre(): void {
   const paper = h('div', { class: 'tarjeta papel' }, renderNotes({}).el);
   const valves = createValves();
   valves.lock(true);
   const msg = h('div', { class: 'enunciado' }, cat('escucha', 110), h('div', {}, 'Encendiendo el micrófono…'));
-  const hands = h('div', { class: 'manos' }, msg, valves.el);
-  show(screen(topBar('Toco libre', () => void inicio()), h('div', { class: 'pregunta' }, paper, hands)), stopListening);
+  const ear = oido();
+  const hands = h('div', { class: 'manos' }, msg, h('div', { class: 'oido-fila' }, ear.el), valves.el);
+  show(screen(topBar('Toco libre', () => void inicio()), h('div', { class: 'pregunta' }, paper, hands)), () => {
+    ear.destroy();
+    stopListening();
+  });
   const begin = async () => {
     try {
       await startListening((hd) => {
@@ -27,7 +32,7 @@ export function libre(): void {
         msg.replaceChildren(cat('escucha', 110), h('div', {}, `${displayName(n)} · ${valvesLabel(v)}`, h('small', {}, tune)));
       });
       if (!valves.el.isConnected) return stopListening(); // ha salido mientras se pedía permiso
-      msg.replaceChildren(cat('escucha', 110), h('div', {}, h('span', { class: 'oyendo', style: 'min-height:0;justify-content:center;font-size:inherit' }, h('span', { class: 'punto' }), 'Te escucho'), h('small', {}, 'Toca una nota larga: te digo cuál es y qué pistones lleva.')));
+      msg.replaceChildren(cat('escucha', 110), h('div', {}, 'Toca una nota larga', h('small', {}, 'Te digo cuál es y qué pistones lleva.')));
     } catch {
       msg.replaceChildren(cat('animo', 110), h('div', {}, 'No puedo usar el micrófono', h('small', {}, 'Pide a un mayor que dé permiso.')));
       hands.querySelector('.btn')?.remove();

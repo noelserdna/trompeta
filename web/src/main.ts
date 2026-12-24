@@ -1,4 +1,5 @@
 import './style.css';
+import { guard, isOpen, pedirClave, touch } from './pin';
 import { api, captureCodeFromUrl, familyCode, setFamilyCode } from './api';
 import { h } from './ui/dom';
 import { button, cat, screen, show } from './ui/common';
@@ -58,12 +59,18 @@ async function enter(): Promise<void> {
   const last = store.lastProfileId();
   // Se entra directo en la última cuenta solo si sigue existiendo en la nube.
   const known = last ? (await store.profiles().catch(() => [])).find((p) => p.id === last) : undefined;
-  if (known) {
+  if (known && (isOpen(known) || (await pedirClave(known, 'No soy yo')))) {
+    touch(known.id);
     await store.select(known);
     return inicio();
   }
   return perfiles();
 }
+
+guard(() => {
+  store.leave();
+  void perfiles();
+});
 
 void boot();
 

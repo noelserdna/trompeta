@@ -1,6 +1,6 @@
 // API de la app de trompeta. Todo lo estático lo sirve Cloudflare directamente; aquí solo llega /api/*.
 import { PIECES } from './pieces';
-import { handleIa, runQueue } from './ia';
+import { b64, checkPin, handleIa, pinHash, runQueue, unb64 } from './ia';
 
 interface Env {
   DB: D1Database;
@@ -50,7 +50,7 @@ export default {
       if (ia) return ia;
 
       if (path === '/profiles' && method === 'GET') {
-        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef, fur, ai FROM profiles ORDER BY created_at').all();
+        const { results } = await env.DB.prepare('SELECT id, nick, avatar, instrument, clef, fur, ai, pin FROM profiles ORDER BY created_at').all();
         return json({ profiles: results });
       }
       if (path === '/profiles' && method === 'POST') {
@@ -68,6 +68,34 @@ export default {
           .bind(b.id, nick, (b.avatar ?? 'gato').slice(0, 20), Date.now(), instrument, clef, fur)
           .run();
         return json({ ok: true });
+      }
+      // Clave secreta de la cuenta. Cambiarla pide la actual; quitarla, la actual o el PIN de mayores.
+      const pinRoute = /^\/profiles\/([^/]+)\/pin$/.exec(path);
+      if (pinRoute && (method === 'PUT' || method === 'DELETE')) {
+        const id = pinRoute[1];
+        if (!ID.test(id)) return json({ error: 'datos' }, 400);
+        const b = (await request.json().catch(() => ({}))) as { nuevo?: string; actual?: string; mayores?: string };
+        const row = await env.DB.prepare('SELECT pin FROM profiles WHERE id = ?').bind(id).first<{ pin: string | null }>();
+        if (!row) return json({ error: 'datos' }, 404);
+        const ip = request.headers.get('cf-connecting-ip') ?? '';
+        if (row.pin) {
+          const stored = JSON.parse(row.pin) as { salt: string; hash: string };
+          const own = typeof b.actual === 'string' && /^[1-9]{4}$/.test(b.actual) && (await pinHash(b.actual, unb64(stored.salt))) === stored.hash;
+          const adult = !own && b.mayores ? (await checkPin(env, b.mayores, ip)) === 'ok' : false;
+          if (!own && !adult) {
+            if (env.LIMITER && !(await env.LIMITER.limit({ key: `pin:${ip}` })).success) return json({ error: 'demasiados_intentos' }, 429);
+            return json({ error: b.mayores ? 'pin' : 'clave' }, 403);
+          }
+        }
+        if (method === 'DELETE') {
+          await env.DB.prepare('UPDATE profiles SET pin = NULL WHERE id = ?').bind(id).run();
+          return json({ ok: true, pin: null });
+        }
+        if (typeof b.nuevo !== 'string' || !/^[1-9]{4}$/.test(b.nuevo)) return json({ error: 'datos' }, 400);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const pin = JSON.stringify({ salt: b64(salt), hash: await pinHash(b.nuevo, salt) });
+        await env.DB.prepare('UPDATE profiles SET pin = ? WHERE id = ?').bind(pin, id).run();
+        return json({ ok: true, pin });
       }
       if (path.startsWith('/profiles/') && method === 'DELETE') {
         const id = path.slice('/profiles/'.length);

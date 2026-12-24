@@ -5,6 +5,7 @@ import type { Instrument } from '../music/instrumento';
 import { store, type Fur, type Profile } from '../store';
 import { say } from '../speech';
 import { inicio } from './inicio';
+import { crearClave, isOpen, pedirClave, touch } from '../pin';
 
 export const AVATAR_COLORS: Record<string, string> = { luna: '#ffd166', turquesa: '#2ec4b6', rosa: '#f29bab', lila: '#b9a3ff', naranja: '#ff9f5a', verde: '#8fd694' };
 
@@ -19,6 +20,8 @@ export async function perfiles(): Promise<void> {
   const root = screen(h('div', { class: 'perfiles' }, h('h1', {}, '¿Quién toca hoy?'), list));
   show(root);
   const enter = async (p: Profile) => {
+    if (!isOpen(p) && !(await pedirClave(p))) return;
+    touch(p.id);
     await store.select(p);
     void inicio();
   };
@@ -31,7 +34,7 @@ export async function perfiles(): Promise<void> {
     }
     list.replaceChildren(
       ...profiles.map((p) => {
-        const b = h('button', { class: 'perfil' }, avatar(p), p.nick);
+        const b = h('button', { class: 'perfil' }, avatar(p), h('span', {}, p.nick, p.pin ? h('span', { class: 'candado', 'aria-label': 'con clave' }, ' 🔒') : null));
         tap(b, () => !b.classList.contains('ocupado') && follow(b, enter(p)));
         return b;
       }),
@@ -93,6 +96,16 @@ export async function perfiles(): Promise<void> {
       };
       ask('¿Cómo es tu gato?', 'Luego lo puedes cambiar en su casa.', [card('negro', 'Negro'), card('naranja', 'Naranja')], () => pickInstrument(nick));
     };
+    /** Última pregunta, opcional: una clave para que nadie más entre en su cuenta. */
+    const offerPin = (p: Profile) => {
+      say('¿Quieres una clave secreta, para que nadie más entre en tu cuenta?');
+      show(screen(h('div', { class: 'perfiles' }, cat('saluda', 150), h('h1', {}, '¿Quieres una clave secreta?'),
+        h('p', { class: 'aviso-nube' }, 'Cuatro dibujos que solo sabes tú, para que nadie más entre en tu cuenta. Se puede poner luego en la zona de mayores.'),
+        h('div', { class: 'opciones' }, button('Ahora no', () => enter(p), 'fantasma'), button('🔒 Sí, poner clave', async () => {
+          await crearClave(p);
+          await enter(p);
+        })))));
+    };
     /** Pregunta con tarjetas grandes: tocar una es contestar. */
     const ask = (question: string, small: string, cards: HTMLElement[], goBack: () => void) => {
       say(question);
@@ -103,7 +116,8 @@ export async function perfiles(): Promise<void> {
       if (busy) return; // un doble toque creaba la cuenta dos veces
       busy = true;
       try {
-        await enter(await store.createProfile(nick, color, instrument, instrument === 'bombardino' ? 'fa' : 'sol', fur));
+        const p = await store.createProfile(nick, color, instrument, instrument === 'bombardino' ? 'fa' : 'sol', fur);
+        offerPin(p);
       } catch {
         busy = false;
         aviso('No hay conexión. Prueba otra vez.');
