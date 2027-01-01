@@ -25,12 +25,19 @@ const list = files
   .sort(); // los instrumentos de colores y los disfraces del gato naranja se guardan al usarlos
 const version = hash.digest('hex').slice(0, 12);
 
+// Lo que se guarda al usarlo. Va como objeto RegExp porque, escrita dentro de la plantilla, perdía
+// las barras invertidas y el service worker fallaba con cada dibujo que no estaba guardado.
+const KEEP = /^\/(gato|audio|arte)\//;
+
 const sw = `// Generado por scripts/sw.mjs. No editar.
 const CACHE = 'trompeta-${version}';
 // Lo que se guarda al usarlo (disfraces, instrumentos de colores, música): en una caché que no se
 // borra con cada versión, para que sin conexión el gato siga vestido tras una actualización.
 const EXTRA = 'trompeta-extra';
-const keep = (path) => /^\/(gato|audio|arte)\//.test(path);
+const keep = (path) => ${KEEP}.test(path);
+// Si falta un fichero, el servidor responde con la página de la app (200, text/html). Eso nunca
+// puede guardarse como dibujo o sonido: dejaría la imagen rota para siempre en ese dispositivo.
+const isPage = (res) => (res.headers.get('content-type') || '').includes('text/html');
 const FILES = ${JSON.stringify(list)};
 
 self.addEventListener('install', (e) => {
@@ -43,13 +50,18 @@ self.addEventListener('activate', (e) => {
       // Lo que se guardó al usarlo en versiones anteriores pasa a la caché que no se borra.
       const extra = await caches.open(EXTRA);
       const current = await caches.open(CACHE);
+      // Limpia lo que versiones anteriores guardaron mal (páginas en lugar de dibujos).
+      for (const req of await extra.keys()) {
+        const res = await extra.match(req);
+        if (!res || isPage(res)) await extra.delete(req);
+      }
       for (const k of old) {
         const c = await caches.open(k);
         for (const req of await c.keys()) {
           const path = new URL(req.url).pathname;
           if (keep(path) && !(await current.match(path)) && !(await extra.match(path))) {
             const res = await c.match(req);
-            if (res) await extra.put(path, res);
+            if (res && !isPage(res)) await extra.put(path, res);
           }
         }
         await caches.delete(k);
@@ -78,9 +90,9 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(url.pathname, { cacheName: CACHE, ignoreSearch: true }).then((hit) => hit || caches.match(url.pathname, { cacheName: EXTRA, ignoreSearch: true })).then(
       (hit) =>
-        hit ||
+        (hit && !isPage(hit) ? hit : null) ||
         fetch(req).then((res) => {
-          if (res.ok && res.status === 200) {
+          if (res.ok && res.status === 200 && !isPage(res)) {
             const copy = res.clone();
             caches.open(keep(url.pathname) ? EXTRA : CACHE).then((c) => c.put(url.pathname, copy));
           }
@@ -90,5 +102,10 @@ self.addEventListener('fetch', (e) => {
   );
 });
 `;
+// Comprobación: el service worker generado tiene que entender sus propias rutas.
+const probe = new Function('self', 'location', 'caches', `${sw}; return { keep, isPage };`)({ addEventListener() {} }, {}, {});
+const bad = [['/gato/toca.azul.webp', true], ['/arte/i/casa.webp', true], ['/audio/sfx/toque.m4a', true], ['/assets/index.js', false]].filter(([u, want]) => probe.keep(u) !== want);
+if (bad.length) throw new Error(`sw.js: keep() falla con ${bad.map(([u]) => u).join(', ')}`);
+if (!probe.isPage(new Response('', { headers: { 'content-type': 'text/html' } }))) throw new Error('sw.js: isPage() no reconoce una página');
 writeFileSync(join(dist, 'sw.js'), sw);
 console.log(`sw.js: ${list.length} ficheros, versión ${version}`);

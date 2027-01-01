@@ -35,6 +35,13 @@ export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.h
   return `/gato/${dir}${file}${horn && !NO_HORN.includes(pose) ? `.${horn}` : ''}.webp`;
 }
 
+/** Dibujo del gato con reserva: si esa combinación no carga, enseña otra que siempre está guardada. */
+export function catImg(src: string, fallback: string, attrs: Record<string, string> = {}): HTMLImageElement {
+  const img = h('img', { src, alt: '', draggable: 'false', ...attrs });
+  img.addEventListener('error', () => (img.src = fallback), { once: true });
+  return img;
+}
+
 export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
   const img = h('img', { class: `gato ${cls}`, src: catSrc(pose), width: size, height: size, alt: '', draggable: 'false' });
   // Sin conexión puede faltar alguna combinación: se enseña el gato de siempre.

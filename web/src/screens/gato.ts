@@ -3,7 +3,7 @@
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { music } from '../audio/musica';
 import { h, tap } from '../ui/dom';
-import { art, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { art, catImg, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
 import { byHorn } from '../music/instrumento';
 import { store, type Fur } from '../store';
@@ -233,7 +233,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     const key = `${slot}:${id}`;
     const worn = (slot === 'suit' ? st.suit : st.horn) === id;
     const owned = !t || st.owned.includes(key);
-    const img = h('img', { src: slot === 'suit' ? catSrc('saluda', id, st.horn) : catSrc('toca', '', id), alt: '', draggable: 'false' });
+    const img = slot === 'suit' ? catImg(catSrc('saluda', id, st.horn), catSrc('saluda', id, '')) : catImg(catSrc('toca', '', id), catSrc('toca', '', ''));
     const b = h('button', { class: `cosa${worn ? ' puesta' : ''}${!owned && coins(st) < t!.price ? ' cara' : ''}` }, img,
       (slot === 'horn' && t ? byHorn(t.name, t.him ?? t.name) : t?.name) ?? (slot === 'suit' ? 'Sin disfraz' : byHorn('Dorada', 'Dorado')),
       worn || owned ? h('small', {}, worn ? (slot === 'suit' ? '✓ Puesto' : byHorn('✓ Puesta', '✓ Puesto')) : 'Poner') : h('small', {}, coin(), String(t!.price)));
@@ -296,7 +296,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       if (!panel.isConnected) return;
       if (!friends.length) return panel.replaceChildren(h('div', { class: 'estante vacio' }, 'Aún no hay más gatos en la familia. Cuando alguien más tenga su cuenta, podréis visitaros.'));
       panel.replaceChildren(...friends.map((f) => {
-        const b = h('button', { class: 'cosa' }, h('img', { src: friendSrc(f, 'saluda'), alt: '', draggable: 'false' }), `Gato de ${f.nick}`, h('small', {}, '🐾 Invitar'));
+        const b = h('button', { class: 'cosa' }, catImg(friendSrc(f, 'saluda'), catSrc('saluda', '', '', f.instrument, f.fur)), `Gato de ${f.nick}`, h('small', {}, '🐾 Invitar'));
         tap(b, () => visita(f, () => gato('amigos')));
         return b;
       }));
