@@ -141,6 +141,7 @@ export async function zonaTutor(tab?: string): Promise<void> {
   dragScroll(body);
   const mine = !home || isTutorAccount(home);
   show(screen(topBar(mine ? 'Zona del tutor' : 'Zona del tutor · sale sola en 10 min', () => void leaveZone(),
+    ...(mine && home ? [button('🎺 Probar como alumno', () => asStudent(home, all), 'claro peque')] : []),
     mine ? button('Salir', () => void leaveZone(), 'fantasma peque') : button('Cerrar', () => void leaveZone(), 'fantasma peque')), tabs, body));
   // En la tablet del alumno, la zona se cierra sola cuando caduca el permiso.
   clearTimeout(zoneTimer);
@@ -161,6 +162,26 @@ export async function zonaTutor(tab?: string): Promise<void> {
   else await store.pull();
   if (!body.isConnected) return;
   return childPanel(body);
+}
+
+/**
+ * El tutor prueba la app como un alumno más: entra en su cuenta de pruebas («Nombre (pruebas)»), que se
+ * crea la primera vez. Para volver, se toca su nombre arriba y luego su cuenta de tutor.
+ */
+async function asStudent(tutor: Profile, all: Profile[]): Promise<void> {
+  const nick = `${tutor.nick.slice(0, 11)} (pruebas)`;
+  let p = all.find((x) => !isTutorAccount(x) && x.nick === nick);
+  if (!p) {
+    try {
+      p = await store.createProfile(nick, tutor.avatar || 'luna', 'trompeta', 'sol', 'negro', 'alumno');
+    } catch (e) {
+      return sayError((await errorOf(Promise.reject(e))) ?? 'error');
+    }
+  }
+  clearTimeout(zoneTimer);
+  await store.select(p);
+  aviso('Ahora eres alumno. Para volver: toca tu nombre arriba y luego «👪 ' + tutor.nick + '»');
+  return inicio();
 }
 
 function tabButton(label: string, on: boolean, fn: () => void): HTMLElement {
