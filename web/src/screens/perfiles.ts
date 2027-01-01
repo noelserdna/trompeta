@@ -1,5 +1,5 @@
 // ¿Quién toca hoy? Solo apodo y color: nada que comparar entre hermanos.
-import { h, tap } from '../ui/dom';
+import { autofocus, h, tap } from '../ui/dom';
 import { aviso, button, cat, catSrc, follow, screen, show } from '../ui/common';
 import type { Instrument } from '../music/instrumento';
 import { isTutorAccount, store, type Fur, type Profile } from '../store';
@@ -147,6 +147,6 @@ export async function perfiles(): Promise<void> {
     input.addEventListener('keydown', (e) => e.key === 'Enter' && onward());
     show(screen(h('div', { class: 'perfiles' }, cat('saluda', 150), title, preview, input, colors,
       h('div', { class: 'opciones' }, button('Volver', () => void perfiles(), 'fantasma peque'), button('¡Vamos!', onward)))));
-    setTimeout(() => input.focus(), 250);
+    autofocus(input);
   }
 }

@@ -1,7 +1,7 @@
 // Clave secreta de cada cuenta: cuatro dibujos (cada uno es una cifra del 1 al 9). Es opcional y sirve
 // para que un hermano no entre en la cuenta del otro, no para proteger secretos: se comprueba en el
 // propio dispositivo, así que funciona también sin conexión.
-import { h, tap } from './ui/dom';
+import { autofocus, h, tap } from './ui/dom';
 import { aviso, button, catSrc } from './ui/common';
 import { api, isTutor } from './api';
 import { store, type Profile } from './store';
@@ -183,7 +183,7 @@ function forgot(p: Profile): Promise<boolean> {
         }, 'fantasma peque'),
       ),
     );
-    setTimeout(() => field.focus(), 200);
+    autofocus(field, 200);
   });
 }
 

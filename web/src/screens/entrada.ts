@@ -1,6 +1,6 @@
 // La puerta de la app: entrar en una familia con su enlace (o su código), o crear una familia nueva.
 // Quien crea la familia es su tutor: un padre o una madre con sus hijos, o un profe con sus alumnos.
-import { h } from '../ui/dom';
+import { autofocus, h } from '../ui/dom';
 import { aviso, button, cat, screen, show } from '../ui/common';
 import { setFamilyCode, setTutor } from '../api';
 import { setFamily, type FamilyInfo } from '../familia-info';
@@ -86,5 +86,5 @@ export function crearFamilia(next: () => void, back: () => void): void {
     h('p', { class: 'aviso-nube' }, 'Serás su tutor: tendrás el enlace para tus hijos o tus alumnos, y un código para ver cómo van, ponerles deberes y cambiar sus ajustes.'),
     name, nick, prof, pin, again,
     h('div', { class: 'opciones' }, button('Volver', back, 'fantasma peque'), button('Crear la familia', go)))));
-  setTimeout(() => name.focus(), 250);
+  autofocus(name);
 }

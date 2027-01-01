@@ -29,6 +29,15 @@ window.visualViewport?.addEventListener('resize', () => {
   requestAnimationFrame(() => (viewportMeta.content = viewportContent));
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
+// iPad: si un campo ya tenía el foco sin teclado, tocarlo no lo abre. Se le quita y se le devuelve
+// dentro del mismo toque, que es cuando el iPad sí saca el teclado.
+document.addEventListener('touchend', (e) => {
+  const el = e.target as HTMLElement | null;
+  if (!el || !el.matches('input:not([type=checkbox]):not([type=number]), textarea') || document.activeElement !== el) return;
+  if ((window.visualViewport?.height ?? innerHeight) < innerHeight * 0.85) return; // el teclado ya está fuera
+  (el as HTMLInputElement).blur();
+  (el as HTMLInputElement).focus();
+}, true);
 
 const askCode = (message = ''): void => askFor(message, () => void boot());
 

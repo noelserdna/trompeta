@@ -73,3 +73,13 @@ export function tap(el: HTMLElement, fn: (ev: PointerEvent) => void): void {
 }
 
 export const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Pone el cursor en un campo, pero solo con ratón y teclado. En el iPad el teclado solo sale si el
+ * foco llega de un toque: un foco puesto por la app deja el campo activo sin teclado, y tocarlo
+ * después ya no lo abre.
+ */
+export function autofocus(el: HTMLElement, ms = 250): void {
+  if (matchMedia('(pointer: coarse)').matches) return;
+  setTimeout(() => el.isConnected && el.focus(), ms);
+}

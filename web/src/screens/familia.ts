@@ -1,7 +1,7 @@
 // Zona del tutor: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes que
 // manda el profesor, se ve qué celebrar y qué practicar juntos, y se lleva la familia: enlace, cuentas
 // y código. Se entra con el código del tutor, desde su cuenta o desde la tablet del alumno.
-import { h, tap } from '../ui/dom';
+import { autofocus, h, tap } from '../ui/dom';
 import { aviso, button, cat, screen, show, topBar } from '../ui/common';
 import { currentRefuerzo } from '../analisis/refuerzo';
 import { cachedIa, iaChoice, IA_ERRORS, loadIa, maybeQueue, putKey, removeKey, setActive, type IaStatus } from '../analisis/ia';
@@ -101,7 +101,7 @@ export async function familia(back: () => void = () => void inicio()): Promise<v
     col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Deberes, informes y ajustes de la familia. Escribe el código del tutor.'), pin, rememberRow, button('Entrar', enter));
   }
   show(screen(topBar('Zona del tutor', back), col));
-  setTimeout(() => pin.isConnected && pin.focus(), 250);
+  autofocus(pin);
 }
 
 let zoneTimer = 0;
