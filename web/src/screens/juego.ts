@@ -1,7 +1,7 @@
 // Jugar con el gato: se mueve el juguete con el dedo (o se lanza) y el gato lo acecha, corre detrás y
 // lo atrapa. Sin puntos, sin tiempo y sin perder: al cabo de un rato al gato le entra sueño y ya está.
 import { h } from '../ui/dom';
-import { button, cat, catSrc, screen, show, topBar, type Pose } from '../ui/common';
+import { art, button, cat, catSrc, screen, show, topBar, type Pose } from '../ui/common';
 import { loadCat, meow, purr, sfx } from '../audio/player';
 import { say } from '../speech';
 
@@ -22,7 +22,7 @@ export const TOYS: Toy[] = [
   { id: 'mariposa', icon: '🦋', name: 'Mariposa', price: 35, moves: 'vuela', hint: 'Vuela sola. Guíala con el dedo.' },
   { id: 'luz', icon: '', name: 'Lucecita', price: 40, moves: 'luz', hint: 'Mueve el dedo y la seguirá.' },
 ];
-export const toyPic = (t: Toy): HTMLElement => (t.icon ? h('span', { class: 'icono' }, t.icon) : h('span', { class: 'icono lucecita' }));
+export const toyPic = (t: Toy): HTMLElement => (t.id === 'luz' ? h('span', { class: 'icono lucecita' }) : art(t.id));
 
 type Phase = 'acecha' | 'corre' | 'atrapa';
 const SLEEPY_MS = 3 * 60_000;

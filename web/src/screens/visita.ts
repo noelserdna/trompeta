@@ -1,7 +1,7 @@
 // Los gatos de la familia se visitan: olerse la nariz, jugar al ovillo, pillarse, merendar,
 // echarse la siesta juntos o tocar a dúo. El otro gato se entera la próxima vez que abra la app.
 import { h, tap } from '../ui/dom';
-import { aviso, button, catSrc, screen, show, topBar, type Pose } from '../ui/common';
+import { art, aviso, button, catSrc, screen, show, topBar, type Pose } from '../ui/common';
 import { api } from '../api';
 import { store, uid, type Fur } from '../store';
 import type { Instrument } from '../music/instrumento';
@@ -58,7 +58,7 @@ interface Stage {
   mine: HTMLImageElement;
   theirs: HTMLImageElement;
   pose: (me: Pose, them: Pose) => void;
-  float: (icon: string, x: number, y: number, cls?: string) => void;
+  float: (icon: string | Node, x: number, y: number, cls?: string) => void;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -115,7 +115,7 @@ const GAMES: Game[] = [
     run: async (s) => {
       s.pose('come', 'come');
       for (let i = 0; i < 4; i++) {
-        s.float(i % 2 ? '🐟' : '🥛', i % 2 ? 70 : 30, 45);
+        s.float(art(i % 2 ? 'pescado' : 'leche', 'flota-img'), i % 2 ? 70 : 30, 45);
         await sleep(500);
       }
       purr();
@@ -315,7 +315,7 @@ export function visita(friend: Friend, onExit: () => void): void {
       stage.tell(`¿Qué le regalamos al gato de ${friend.nick}?`, `Tienes ${coins(store.state)} monedas.`);
       shelf.replaceChildren(
         ...FOODS.filter((f) => f.price > 0).map((f) => {
-          const c = h('button', { class: `cosa comida${coins(store.state) < f.price ? ' cara' : ''}` }, h('span', { class: 'icono' }, f.icon), f.name, h('small', {}, `★ ${f.price}`));
+          const c = h('button', { class: `cosa comida${coins(store.state) < f.price ? ' cara' : ''}` }, art(f.id), f.name, h('small', {}, `★ ${f.price}`));
           tap(c, async () => {
             if (busy) return;
             if (coins(store.state) < f.price) return stage.tell('Aún no llega.', `Faltan ${f.price - coins(store.state)} monedas: se ganan practicando.`);
@@ -333,7 +333,7 @@ export function visita(friend: Friend, onExit: () => void): void {
             sfx('regalo');
             stage.pose('celebra', 'celebra');
             meow();
-            stage.float(f.icon, 70, 30);
+            stage.float(art(f.id, 'flota-img'), 70, 30);
             stage.float('💚', 64, 22);
             await sleep(1400);
             stage.pose('saluda', 'saluda');

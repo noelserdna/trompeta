@@ -1,6 +1,6 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { button, hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
+import { art, button, hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
 import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
@@ -70,13 +70,13 @@ export async function inicio(): Promise<void> {
 
   const worlds = WORLDS.map((w) => {
     const open = w.levels.some((l) => levelOpen(st, l));
-    return h('div', { class: `mundo${open ? '' : ' cerrado'}` },
+    return h('div', { class: `mundo${open ? '' : ' cerrado'}`, style: `--fondo:url(/arte/fondos/${w.place}.webp)` },
       h('h2', {}, `${w.n} · ${w.name}`),
       h('div', { class: 'niveles' }, ...w.levels.map((l) => {
         const done = levelDone(st, l);
         const isOpen = levelOpen(st, l);
         const b = h('button', { class: `nivel${done ? ' hecho' : ''}${l.id === cur.id ? ' actual' : ''}${isOpen ? '' : ' cerrado'}` },
-          h('span', {}, `${done ? '★ ' : isOpen ? '' : '🔒 '}${l.kind === 'notas' ? l.notes.map(nameOf).join(' · ') : l.title}`),
+          h('span', {}, done ? '★ ' : '', isOpen ? null : art('candado', 'icono-candado'), l.kind === 'notas' ? l.notes.map(nameOf).join(' · ') : l.title),
           h('div', { class: 'avance' }, (() => {
             const i = h('i');
             i.style.width = `${Math.round(levelProgress(st, l) * 100)}%`;
@@ -100,7 +100,7 @@ export async function inicio(): Promise<void> {
 
   const sleeping = today >= 2;
   const pic = cat(sleeping ? 'duerme' : 'saluda', 300);
-  const moon = h('div', { class: 'luna' }, pic);
+  const moon = h('div', { class: 'luna' }, sleeping ? art('cojin', 'cojin') : null, pic);
   // Dormido se le acaricia; despierto, al tocarlo se va a su casa.
   void loadCat();
   if (sleeping) caricias(moon, pic);
@@ -129,9 +129,9 @@ export async function inicio(): Promise<void> {
       h('div', { class: 'centro' },
         hwSlot,
         h('div', { class: 'atajos' },
-          shortcut('💚', 'Mi gato', () => gato()),
-          shortcut('📒', 'Mi cuaderno', () => void cuaderno()),
-          shortcut('🥁', 'Ritmo', () => ritmo()),
+          shortcut(art('casa', 'icono-atajo'), 'Mi gato', () => gato()),
+          shortcut(art('cuaderno', 'icono-atajo'), 'Mi cuaderno', () => void cuaderno()),
+          shortcut(art('tambor', 'icono-atajo'), 'Ritmo', () => ritmo()),
           shortcut(hornIcon(), 'Toco libre', () => void import('./libre').then((m) => m.libre())),
         ),
         ...worlds,

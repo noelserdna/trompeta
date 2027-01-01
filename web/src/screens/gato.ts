@@ -2,7 +2,7 @@
 // ponerle disfraces, cambiarle la trompeta, jugar con él (juego.ts) y acariciarlo dormido.
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { h, tap } from '../ui/dom';
-import { hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { art, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
 import { byHorn } from '../music/instrumento';
 import { store, type Fur } from '../store';
@@ -89,7 +89,7 @@ type Tab = 'comida' | 'juguetes' | 'disfraces' | 'trompetas' | 'amigos';
 export function gato(tab: Tab = 'comida', asleep = false): void {
   const st = store.state;
   const pic = cat(asleep ? 'duerme' : 'saluda', 420);
-  const stage = h('div', { class: 'luna escenario' }, pic);
+  const stage = h('div', { class: 'luna escenario' }, asleep ? art('cojin', 'cojin') : null, pic);
   const note = h('div', { class: 'bocadillo' }, asleep ? 'Shhh… está dormido.' : '¿Qué hacemos?', h('small', {}, asleep ? 'Acarícialo con el dedo.' : 'Las monedas se ganan practicando y, sobre todo, tocando.'));
   const tell = (text: string, small = '') => {
     note.replaceChildren(text, h('small', {}, small));
@@ -111,7 +111,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     });
   }
 
-  const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]], ['amigos', '🐾 Amigos']] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
+  const tabs = h('div', { class: 'pestanas' }, ...([['comida', [art('pienso', 'icono-tab'), ' Comida']], ['juguetes', [art('ovillo', 'icono-tab'), ' Juguetes']], ['disfraces', [art('pajarita', 'icono-tab'), ' Disfraces']], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]], ['amigos', [h('img', { class: 'icono-tab', src: '/arte/confeti-huella.webp', alt: '' }), ' Amigos']]] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
     const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, ...[label].flat());
     tap(b, () => {
       if (id !== tab) sfx('pestana', 0.6);
@@ -149,8 +149,8 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
   }
   function foodItem(f: Food, gift?: Gift): HTMLElement {
     const el = gift
-      ? h('button', { class: 'cosa comida regalo', 'aria-label': `${f.name}, regalo de ${gift.nick}` }, h('span', { class: 'icono' }, f.icon), f.name, h('small', {}, `🎁 de ${gift.nick}`))
-      : h('button', { class: `cosa comida${coins(st) < f.price ? ' cara' : ''}`, 'aria-label': `${f.name}, ${f.price} monedas` }, h('span', { class: 'icono' }, f.icon), f.name, f.price ? h('small', {}, coin(), String(f.price)) : h('small', {}, 'gratis'));
+      ? h('button', { class: 'cosa comida regalo', 'aria-label': `${f.name}, regalo de ${gift.nick}` }, art(f.id), f.name, h('small', {}, `🎁 de ${gift.nick}`))
+      : h('button', { class: `cosa comida${coins(st) < f.price ? ' cara' : ''}`, 'aria-label': `${f.name}, ${f.price} monedas` }, art(f.id), f.name, f.price ? h('small', {}, coin(), String(f.price)) : h('small', {}, 'gratis'));
     let ghost: HTMLElement | null = null;
     let from = { x: 0, y: 0 };
     let dragged = false;
@@ -182,7 +182,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       el.setPointerCapture(ev.pointerId);
       from = { x: ev.clientX, y: ev.clientY };
       dragged = false;
-      ghost = h('div', { class: 'bocado' }, f.icon);
+      ghost = h('div', { class: 'bocado' }, art(f.id, 'bocado-img'));
       document.getElementById('app')!.append(ghost);
       place(ev.clientX, ev.clientY);
       el.classList.add('cogida');

@@ -42,7 +42,10 @@ export function cat(pose: Pose, size = 160, cls = ''): HTMLImageElement {
 
 /** 🎺, o el bombardino dibujado (no tiene emoji). */
 export const hornIcon = (): Node =>
-  isEuph() ? h('img', { class: 'icono-horn', src: '/gato/bombardino/icono.webp', alt: '', draggable: 'false' }) : document.createTextNode('🎺');
+  h('img', { class: 'icono-horn', src: isEuph() ? '/gato/bombardino/icono.webp' : '/arte/i/trompeta.webp', alt: '', draggable: 'false' });
+
+/** Dibujo de la colección (comida, juguetes, iconos): /arte/i/<nombre>.webp. */
+export const art = (name: string, cls = 'icono-arte'): HTMLElement => h('img', { class: cls, src: `/arte/i/${name}.webp`, alt: '', draggable: 'false' });
 
 /** Moneda dorada dibujada (el emoji de Apple es gris y parece una luna). */
 export const coin = (): HTMLElement => h('img', { class: 'moneda-img', src: '/arte/moneda.webp', alt: '', 'aria-hidden': 'true', draggable: 'false' });

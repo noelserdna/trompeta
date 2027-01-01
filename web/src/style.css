@@ -2046,3 +2046,18 @@ img.regalo-viaja { width: 84px; height: 84px; }
 @keyframes hucha-salta { 0% { transform: scale(1); } 40% { transform: scale(1.15) rotate(-6deg); } 70% { transform: scale(0.96) rotate(4deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .hucha-img { animation: none; } .confeti img.pieza { display: none; } }
 .premio-fila { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Fase 3: iconos dibujados, fondos de los mundos y del salón. */
+.icono-horn { object-fit: contain; vertical-align: middle; }
+.cosa img.icono-arte { width: 72px; height: 72px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.18)); }
+.juguete img.icono-arte { display: block; width: 76px; height: 76px; object-fit: contain; }
+.bocado img.bocado-img { width: 96px; height: 96px; object-fit: contain; }
+.corazon img.flota-img { width: 56px; height: 56px; object-fit: contain; }
+.icono-tab { width: 28px; height: 28px; object-fit: contain; vertical-align: middle; }
+.atajo span img.icono-atajo { width: 44px; height: 44px; object-fit: contain; display: block; margin: 0 auto; }
+.icono-candado { width: 20px; height: 20px; object-fit: contain; vertical-align: -3px; margin-right: 4px; }
+.mundo { background: linear-gradient(rgba(22, 28, 66, 0.62), rgba(22, 28, 66, 0.78)), var(--fondo) center / cover no-repeat, rgba(255, 255, 255, 0.08); }
+.escenario { background: linear-gradient(rgba(22, 28, 66, 0.15), rgba(22, 28, 66, 0.35)), url(/arte/fondos/salon.webp) center / cover no-repeat; border-radius: 28px; overflow: hidden; }
+.escenario::before { display: none; }
+img.cojin { position: absolute; bottom: 2%; left: 50%; transform: translateX(-50%); width: 70%; max-width: 300px; pointer-events: none; }
+.pestana .icono-horn { width: 34px; height: 28px; } .atajo span .icono-horn { width: 56px; height: 44px; display: block; margin: 0 auto; }
