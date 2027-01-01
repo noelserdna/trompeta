@@ -84,13 +84,21 @@ export function pieza(opts: PieceOptions): void {
   draw();
 
   // Solo se mueve la partitura cuando la nota se sale de la zona central: así no baila en cada nota.
-  const follow = (index: number, instant = false) => {
-    view.setCursor(index);
+  // En un salto atrás (repetición, D.S. al Fine) o hacia una nota fuera de la pantalla, se mueve al
+  // instante: el desplazamiento suave tardaba y la música seguía sonando.
+  let shown = -1;
+  const reveal = (index: number, instant = false) => {
     const g = view.el.querySelector(`[data-i="${index}"]`);
     if (!g) return;
     const r = g.getBoundingClientRect();
     const vh = window.innerHeight || 800;
-    if (instant || r.top < vh * 0.12 || r.bottom > vh * 0.62) g.scrollIntoView({ block: 'center', behavior: instant ? 'auto' : 'smooth' });
+    const jump = index < shown || r.bottom < 0 || r.top > vh;
+    if (instant || r.top < vh * 0.12 || r.bottom > vh * 0.62) g.scrollIntoView({ block: 'center', behavior: instant || jump ? 'auto' : 'smooth' });
+  };
+  const follow = (index: number, instant = false, scroll = true) => {
+    view.setCursor(index);
+    if (scroll) reveal(index, instant);
+    shown = index;
   };
   /** Espera a que la página deje de moverse (como mucho 1,2 s). */
   const settle = () =>
@@ -243,6 +251,7 @@ export function pieza(opts: PieceOptions): void {
     const startAt = seq.start + lead * beat; // cuándo suena la primera nota (reloj de performance.now, s)
     let lastBeat = -99;
     let pos = fromPos;
+    let ahead = -1;
     const tick = () => {
       if (run !== runId) return;
       const now = (performance.now() / 1000 - startAt) / beat;
@@ -258,7 +267,14 @@ export function pieza(opts: PieceOptions): void {
         if (cur) {
           if (cur.pos !== pos) pos = cur.pos;
           resumePos = pos;
-          follow(cur.index);
+          if (cur.index === ahead) ahead = -1; // ya ha llegado al bloque que se enseñó antes
+          follow(cur.index, false, ahead < 0); // mientras, la pantalla se queda en el bloque siguiente
+          // Un tiempo antes de volver atrás, ya se enseña el bloque al que se vuelve.
+          const next = evs[evs.indexOf(cur) + 1];
+          if (next && next.index < cur.index && next.start - now < 1 && next.index !== ahead) {
+            ahead = next.index;
+            reveal(next.index, true);
+          }
         }
       }
       if (now < total + 0.3) timer = window.setTimeout(tick, 30);
