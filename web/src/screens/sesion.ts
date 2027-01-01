@@ -478,7 +478,8 @@ export function sesion(opts: SessionOptions): void {
     const toPlay = notes.filter(playable).sort((a, b) => Number(struggled.has(b)) - Number(struggled.has(a))).slice(0, 4);
     const levelNowDone = opts.level && !levelWasDone && levelDone(store.state, opts.level);
     if (levelNowDone) confetti(root);
-    chime('win');
+    if (levelNowDone) sfx('fanfarria', 0.7);
+    else chime('win');
     const text = levelNowDone ? `¡Has terminado «${opts.level!.title}»!` : '¡Buen trabajo!';
     say(`${text} Ahora, a tocarlo con ${theHorn()}.`);
     body.replaceChildren(
@@ -529,7 +530,7 @@ export function sesion(opts: SessionOptions): void {
         cat(tired ? 'duerme' : 'saluda', 220),
         h('h1', {}, tired ? 'Ya está por hoy' : text),
         h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? `Eso es lo que más enseña: ${theHorn()} en las manos.` : `La próxima vez, con ${theHorn()}.`),
-        won ? h('div', { class: 'premio' }, `+${won} `, coin(), h('small', {}, 'para tu gato')) : h('p', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'),
+        won ? h('div', { class: 'premio' }, h('img', { class: 'hucha-img', src: '/arte/hucha.webp', alt: '' }), h('div', {}, h('span', { class: 'premio-fila' }, `+${won} `, coin()), h('small', {}, 'para tu gato'))) : h('p', { class: 'hucha-llena' }, h('img', { class: 'hucha-img peque', src: '/arte/hucha.webp', alt: '' }), 'La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'),
         h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),
     );

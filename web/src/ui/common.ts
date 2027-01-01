@@ -1,7 +1,7 @@
 // Piezas comunes de las pantallas: navegación, el gato, barra superior, altavoz y confeti.
 import { h, tap, clear } from './dom';
 import { say, hush } from '../speech';
-import { unlockAudio } from '../audio/player';
+import { sfx, unlockAudio } from '../audio/player';
 import { store, type Fur } from '../store';
 import { coins } from '../state';
 import { instrumentNow, isEuph, type Instrument } from '../music/instrumento';
@@ -95,6 +95,7 @@ export function locked(el: HTMLElement, why: string): void {
     el.classList.remove('no-abre');
     void el.offsetWidth; // reinicia la animación si se toca otra vez
     el.classList.add('no-abre');
+    sfx('candado', 0.6);
     aviso(why);
   });
 }
@@ -114,7 +115,10 @@ export function speaker(text: () => string): HTMLButtonElement {
 }
 
 export function topBar(title: string, onBack: (() => void) | null, ...right: Node[]): HTMLElement {
-  return h('div', { class: 'barra-sup' }, onBack ? roundButton('←', 'Volver', onBack) : null, h('h1', {}, title), ...right);
+  return h('div', { class: 'barra-sup' }, onBack ? roundButton('←', 'Volver', () => {
+    sfx('toque', 0.5);
+    onBack();
+  }) : null, h('h1', {}, title), ...right);
 }
 
 export function screen(...children: (Node | null)[]): HTMLElement {
@@ -127,10 +131,12 @@ export const confettiBurst = (): void => confetti(document.getElementById('app')
 export function confetti(parent: HTMLElement, brief = false): void {
   const colors = ['#ffd166', '#2ec4b6', '#f29bab', '#fff6df', '#7fe3d8'];
   const box = h('div', { class: `confeti${brief ? ' breve' : ''}` });
+  const pics = ['nota', 'estrella', 'huella'];
   for (let i = 0; i < 36; i++) {
-    const p = h('i');
+    // Uno de cada tres es una nota, una estrella o una huella dibujadas; el resto, papelitos de colores.
+    const p = i % 3 === 0 ? h('img', { class: 'pieza', src: `/arte/confeti-${pics[(i / 3) % 3]}.webp`, alt: '' }) : h('i');
     p.style.left = Math.random() * 100 + '%';
-    p.style.background = colors[i % colors.length];
+    if (i % 3) p.style.background = colors[i % colors.length];
     p.style.animationDelay = Math.random() * (brief ? 0.25 : 0.5) + 's';
     box.append(p);
   }

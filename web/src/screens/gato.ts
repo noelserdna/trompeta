@@ -113,7 +113,10 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
 
   const tabs = h('div', { class: 'pestanas' }, ...([['comida', '🍽️ Comida'], ['juguetes', '🧶 Juguetes'], ['disfraces', '👗 Disfraces'], ['trompetas', [hornIcon(), ` ${byHorn('Trompetas', 'Bombardinos')}`]], ['amigos', '🐾 Amigos']] as [Tab, string | (string | Node)[]][]).map(([id, label]) => {
     const b = h('button', { class: `pestana${id === tab ? ' sel' : ''}` }, ...[label].flat());
-    tap(b, () => gato(id));
+    tap(b, () => {
+      if (id !== tab) sfx('pestana', 0.6);
+      gato(id);
+    });
     return b;
   }));
   const money = purse();
@@ -129,6 +132,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     if (!gift && coins(store.state) < f.price) return tell('Aún no llega.', `Faltan ${f.price - coins(store.state)} monedas: se ganan practicando.`);
     busy = true;
     face('come');
+    sfx('comer', 0.8);
     store.emit('feed', gift ? { id: f.id, price: 0, gift: gift.id } : { id: f.id, price: f.price });
     if (gift) setTimeout(() => gato('comida'), 1400);
     money.replaceChildren(coin(), String(coins(store.state)));
@@ -236,12 +240,16 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       if (worn) return tell(slot === 'suit' ? 'Ya voy así.' : byHorn('Ya la llevo.', 'Ya lo llevo.'), '¿Probamos otra cosa?');
       if (owned) {
         store.emit('wear', { slot, id });
+        sfx('disfraz', 0.6);
         return gato(tab);
       }
       if (coins(store.state) < t!.price) return tell('Aún no llega.', `Faltan ${t!.price - coins(store.state)} monedas: se ganan practicando.`);
       // Antes de gastar se prueba y se pregunta: sin compras por un toque sin querer.
       pic.src = slot === 'suit' ? catSrc('saluda', id) : catSrc('saluda', st.suit, id);
-      ask(t!, key, '¡Qué guapo estoy!', () => store.emit('wear', { slot, id }));
+      ask(t!, key, '¡Qué guapo estoy!', () => {
+        store.emit('wear', { slot, id });
+        setTimeout(() => sfx('disfraz', 0.6), 300);
+      });
     });
     return b;
   }

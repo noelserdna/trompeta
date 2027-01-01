@@ -235,8 +235,8 @@ export function chime(kind: 'ok' | 'soft' | 'win'): void {
 }
 
 // ───────── Efectos de la interfaz (dibujados con ForgeGUI): public/audio/sfx/<nombre>.m4a ─────────
-export type Sfx = 'moneda' | 'acierto' | 'timbre' | 'regalo';
-const SFX_FALLBACK: Record<Sfx, 'ok' | 'soft' | 'win'> = { moneda: 'ok', acierto: 'ok', timbre: 'soft', regalo: 'win' };
+export type Sfx = 'moneda' | 'acierto' | 'timbre' | 'regalo' | 'toque' | 'pestana' | 'disfraz' | 'candado' | 'comer' | 'pelota' | 'cascabel' | 'fanfarria';
+const SFX_FALLBACK: Record<Sfx, 'ok' | 'soft' | 'win' | null> = { moneda: 'ok', acierto: 'ok', timbre: 'soft', regalo: 'win', toque: null, pestana: null, disfraz: 'ok', candado: 'soft', comer: null, pelota: null, cascabel: null, fanfarria: 'win' };
 const sfxBuffers = new Map<string, AudioBuffer | null>();
 
 async function sfxBuffer(name: Sfx): Promise<AudioBuffer | null> {
@@ -260,7 +260,11 @@ export function sfx(name: Sfx, gain = 0.7): void {
   if (micOpen) return;
   void sfxBuffer(name).then((buf) => {
     if (micOpen) return;
-    if (!buf) return chime(SFX_FALLBACK[name]);
+    if (!buf) {
+      const f = SFX_FALLBACK[name];
+      if (f) chime(f);
+      return;
+    }
     trace(`efecto ${name}`);
     if (mode === 'fichero') {
       playFile(`sfx-${name}`, () => renderSample(buf, 1, buf.duration, gain), 0, (e) => trace(`efecto ${name}: ${e}`));

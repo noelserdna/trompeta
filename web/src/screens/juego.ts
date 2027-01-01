@@ -2,7 +2,7 @@
 // lo atrapa. Sin puntos, sin tiempo y sin perder: al cabo de un rato al gato le entra sueño y ya está.
 import { h } from '../ui/dom';
 import { button, cat, catSrc, screen, show, topBar, type Pose } from '../ui/common';
-import { loadCat, meow, purr } from '../audio/player';
+import { loadCat, meow, purr, sfx } from '../audio/player';
 import { say } from '../speech';
 
 export interface Toy {
@@ -156,6 +156,8 @@ export function jugar(toy: Toy, back: () => void, sleep: () => void): void {
     field.dataset.capturas = String(caught);
     hint.classList.add('fuera');
     hearts();
+    if (toy.id === 'pelota') sfx('pelota', 0.7);
+    else if (toy.id === 'raton') sfx('cascabel', 0.7);
     // Unas veces maúlla de contento y otras ronronea.
     if (caught % 2) meow(2500);
     else purr();

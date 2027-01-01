@@ -2035,3 +2035,14 @@ img.tocable.pulsado {
 img.regalo-viaja { width: 84px; height: 84px; }
 .cosa small { display: inline-flex; align-items: center; gap: 2px; }
 .cosa small .moneda-img, .bolsa .moneda-img, .premio .moneda-img { width: 1.2em; height: 1.2em; margin: 0 0.2em 0 0; }
+
+/* Confeti dibujado, hucha. */
+.confeti img.pieza { position: absolute; top: -40px; width: 30px; height: 30px; object-fit: contain; animation: caer 1.8s ease-in forwards; }
+.confeti.breve img.pieza { animation-duration: 1.1s; width: 24px; height: 24px; }
+.premio { display: flex; align-items: center; gap: 14px; }
+.premio > div { display: flex; flex-direction: column; align-items: center; }
+.hucha-img { width: 92px; height: 92px; object-fit: contain; animation: hucha-salta 0.5s 1.1s ease-out both; }
+.hucha-img.peque { width: 44px; height: 44px; vertical-align: middle; margin-right: 8px; animation: none; }
+@keyframes hucha-salta { 0% { transform: scale(1); } 40% { transform: scale(1.15) rotate(-6deg); } 70% { transform: scale(0.96) rotate(4deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hucha-img { animation: none; } .confeti img.pieza { display: none; } }
+.premio-fila { display: inline-flex; align-items: center; gap: 6px; }
