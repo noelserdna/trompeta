@@ -1,7 +1,7 @@
 // Carril de ritmo. Cada ritmo se trabaja en tres pasos: escuchar y repetir con las sílabas,
 // palmear sin ayuda y adivinar uno que suena. Lo hecho se recuerda aunque se salga a mitad.
 import { h, pressable, tap, wait } from '../ui/dom';
-import { aviso, button, cat, coin, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
+import { pet, aviso, button, cat, coin, confetti, locked, screen, show, topBar, confettiBurst } from '../ui/common';
 import { micSupported, startClaps, stopClaps } from '../audio/listen';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { parseScore, type Score } from '../music/score';
@@ -412,7 +412,7 @@ export function nivelRitmo(level: RhythmLevel): void {
     steps.replaceChildren();
     msg.replaceChildren();
     paper.replaceChildren(h('div', { class: 'centro-col' }, cat('celebra', 150), h('h1', {}, '¡Lo tienes!'),
-      won ? h('p', { class: 'premio chico' }, coin(), ` +${won}`) : h('p', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!')));
+      won ? h('p', { class: 'premio chico' }, coin(), ` +${won}`) : h('p', { class: 'hucha-llena' }, `🐷 La hucha del ${pet()} está llena por hoy. ¡Mañana vuelve a dar monedas!`)));
     area.replaceChildren(h('div', { class: 'opciones' }, ...(next ? [button(`${next.title} ▶`, () => nivelRitmo(next))] : []), button('Ver todos los ritmos', () => ritmo(), 'claro')));
   }
 

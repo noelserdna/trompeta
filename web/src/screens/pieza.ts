@@ -1,7 +1,7 @@
 // Partitura en tres pasos: 1 escucharla, 2 hacerla con los pistones, 3 tocarla. Siempre hay uno
 // recomendado, pero se puede entrar en cualquiera. Tocando una nota se oye y se ve cómo se hace.
 import { h, tap } from '../ui/dom';
-import { hornIcon, button, cat, coin, confetti, follow as whilePlaying, screen, show, topBar, type Pose } from '../ui/common';
+import { pet, hornIcon, button, cat, coin, confetti, follow as whilePlaying, screen, show, topBar, type Pose } from '../ui/common';
 import { renderScore, type ScoreView } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { beatsAt, timeAt, timeline, type Score, type TimedEv } from '../music/score';
@@ -155,7 +155,7 @@ export function pieza(opts: PieceOptions): void {
     const small = next ? `Ahora: ${next.name.toLowerCase()}.` : 'Ya has hecho todos los pasos. ¡Esta pieza es tuya!';
     tell('celebra', text, small);
     if (won) status.append(h('div', { class: 'premio chico' }, `+${won} `, coin()));
-    else if (step !== 'oir' && finishedNow) status.append(h('div', { class: 'hucha-llena' }, '🐷 La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'));
+    else if (step !== 'oir' && finishedNow) status.append(h('div', { class: 'hucha-llena' }, `🐷 La hucha del ${pet()} está llena por hoy. ¡Mañana vuelve a dar monedas!`));
     say(`${text} ${small}`);
     paintSteps();
   }
@@ -415,7 +415,7 @@ export function pieza(opts: PieceOptions): void {
         }
       }, undefined, { repeat: true, onPitch: (f) => mode === 'trompeta' && run === runId && tuner.push(f) });
       if (mode !== 'trompeta' || run !== runId) return stopListening(); // ha vuelto atrás mientras se pedía permiso
-      tip.textContent = 'Te escucho. Toca la nota del centro: el gato sube si va aguda y baja si va grave.';
+      tip.textContent = `Te escucho. Toca la nota del centro: el ${pet()} sube si va aguda y baja si va grave.`;
     } catch {
       if (mode !== 'trompeta') return;
       tip.textContent = 'No puedo usar el micrófono. Puedes tocar y pulsar «Ya la toqué».';

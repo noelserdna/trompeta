@@ -1,6 +1,6 @@
 // Una sesión de juego: 10–12 preguntas cortas, error que enseña, y al final «ahora tócalo».
 import { h, tap, wait } from '../ui/dom';
-import { hornIcon, button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst, coin } from '../ui/common';
+import { pet, hornIcon, button, cat, confetti, pickOne, roundButton, screen, show, speaker, confettiBurst, coin } from '../ui/common';
 import { renderNotes } from '../ui/staff';
 import { createValves } from '../ui/valves';
 import { nameKeyboard } from '../games/keyboard';
@@ -531,7 +531,7 @@ export function sesion(opts: SessionOptions): void {
         h('h1', {}, tired ? 'Ya está por hoy' : text),
         h('p', {}, tired ? 'Tu cabeza y tus labios aprenden mientras descansan. ¡Mañana más!' : played ? `Eso es lo que más enseña: ${theHorn()} en las manos.` : `La próxima vez, con ${theHorn()}.`),
         won ? h('div', { class: 'premio' }, h('img', { class: 'hucha-img', src: '/arte/hucha.webp', alt: '' }), h('div', {}, h('span', { class: 'premio-fila' }, `+${won} `, coin()), h('small', {}, 'para tu gato'))) : h('p', { class: 'hucha-llena' }, h('img', { class: 'hucha-img peque', src: '/arte/hucha.webp', alt: '' }), 'La hucha del gato está llena por hoy. ¡Mañana vuelve a dar monedas!'),
-        h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
+        h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button(`💚 Ir con mi ${pet()}`, () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),
     );
     // Las monedas caen en la hucha: tantos «clinc» como monedas de cinco en cinco (hasta tres).

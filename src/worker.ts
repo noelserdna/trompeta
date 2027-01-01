@@ -180,7 +180,7 @@ export default {
         // Una versión antigua de la app no los manda: entonces no se tocan.
         const instrument = b.instrument === 'bombardino' || b.instrument === 'trompeta' ? b.instrument : null;
         const clef = b.clef === 'fa' || b.clef === 'faSib' || b.clef === 'sol' ? b.clef : null;
-        const fur = b.fur === 'naranja' || b.fur === 'negro' ? b.fur : null;
+        const fur = b.fur === 'naranja' || b.fur === 'negro' || b.fur === 'yorkshire' ? b.fur : null;
         const old = await env.DB.prepare('SELECT family_id, instrument, clef FROM profiles WHERE id = ?').bind(b.id).first<{ family_id: string; instrument: string; clef: string }>();
         if (old && old.family_id !== fam) return json({ error: 'datos' }, 409);
         if (!old) {

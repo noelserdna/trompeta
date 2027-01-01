@@ -282,21 +282,33 @@ export function sfx(name: Sfx, gain = 0.7): void {
   });
 }
 
-// ───────── Voz del gato: grabaciones reales (scripts/sonidos-gato.sh) ─────────
-const CAT = ['miau1', 'miau2', 'miau3', 'miau4', 'miau5', 'ronroneo'];
+// ───────── Voz del gato: grabaciones reales (scripts/sonidos-gato.sh); la del perro, de ForgeGUI ─────────
+const VOICES = { gato: ['miau1', 'miau2', 'miau3', 'miau4', 'miau5', 'ronroneo'], perro: ['guau1', 'guau2', 'guau3', 'guau4', 'guau5', 'contento'] };
+let voice: keyof typeof VOICES = 'gato';
 const catBuffers = new Map<string, AudioBuffer>();
-let catLoading: Promise<unknown> | null = null;
+const catLoading = new Map<string, Promise<unknown>>();
+
+/** Maúlla o ladra, según el animal de la cuenta. */
+export function petVoice(dog: boolean): void {
+  voice = dog ? 'perro' : 'gato';
+}
 
 export function loadCat(): Promise<unknown> {
-  return (catLoading ??= Promise.all(
-    CAT.map(async (name) => {
-      const res = await fetch(`/audio/${name}.m4a`);
-      catBuffers.set(name, await audio().decodeAudioData(await res.arrayBuffer()));
-    }),
-  ).catch((e) => {
-    catLoading = null; // sin conexión la primera vez: se reintenta al volver a hacer falta
-    trace(`gato sin sonidos: ${(e as Error).message}`);
-  }));
+  const v = voice;
+  let p = catLoading.get(v);
+  if (!p) {
+    p = Promise.all(
+      VOICES[v].map(async (name) => {
+        const res = await fetch(`/audio/${name}.m4a`);
+        catBuffers.set(name, await audio().decodeAudioData(await res.arrayBuffer()));
+      }),
+    ).catch((e) => {
+      catLoading.delete(v); // sin conexión la primera vez: se reintenta al volver a hacer falta
+      trace(`gato sin sonidos: ${(e as Error).message}`);
+    });
+    catLoading.set(v, p);
+  }
+  return p;
 }
 
 async function playCat(name: string, gain: number): Promise<void> {
@@ -324,7 +336,7 @@ export function meow(gapMs = 700): void {
   if (performance.now() - meowAt < gapMs) return;
   meowAt = performance.now();
   lastMeow = (lastMeow + 1 + Math.floor(Math.random() * 4)) % 5;
-  void playCat(`miau${lastMeow + 1}`, 0.8);
+  void playCat(`${voice === 'perro' ? 'guau' : 'miau'}${lastMeow + 1}`, 0.8);
 }
 
 let purrAt = -9999;
@@ -332,7 +344,7 @@ let purrAt = -9999;
 export function purr(): void {
   if (performance.now() - purrAt < 4700) return;
   purrAt = performance.now();
-  void playCat('ronroneo', 1);
+  void playCat(voice === 'perro' ? 'contento' : 'ronroneo', 1);
 }
 
 /** Algo que suena dentro de una secuencia: una nota (MIDI real) o un clic, `at` segundos tras el inicio. */

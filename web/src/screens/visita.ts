@@ -2,7 +2,7 @@
 // echarse la siesta juntos o tocar a dúo. El otro gato se entera la próxima vez que abra la app.
 import { music } from '../audio/musica';
 import { h, tap } from '../ui/dom';
-import { art, aviso, button, catSrc, screen, show, topBar, type Pose } from '../ui/common';
+import { art, aviso, button, catSrc, pet, screen, show, topBar, type Pose } from '../ui/common';
 import { api } from '../api';
 import { store, uid, type Fur } from '../store';
 import type { Instrument } from '../music/instrumento';
@@ -48,7 +48,7 @@ interface Game {
   icon: string;
   name: string;
   run: (s: Stage) => Promise<void>;
-  told: (who: string) => string; // lo que le cuentan al otro gato
+  told: (who: string) => string; // lo que le cuentan al otro: «El gato de Laura vino…»
 }
 
 interface Stage {
@@ -67,7 +67,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const GAMES: Game[] = [
   {
     id: 'narices', icon: '👃', name: 'Olerse la nariz',
-    told: (w) => `El gato de ${w} vino a darte un besito de nariz.`,
+    told: (w) => `${w} vino a darte un besito de nariz.`,
     run: async (s) => {
       s.pose('saluda', 'saluda');
       s.box.classList.add('juntos');
@@ -83,7 +83,7 @@ const GAMES: Game[] = [
   },
   {
     id: 'ovillo', icon: '🧶', name: 'Jugar al ovillo',
-    told: (w) => `El gato de ${w} vino a jugar al ovillo contigo.`,
+    told: (w) => `${w} vino a jugar al ovillo contigo.`,
     run: async (s) => {
       const ball = h('span', { class: 'ovillo-visita' }, '🧶');
       s.box.append(ball);
@@ -100,7 +100,7 @@ const GAMES: Game[] = [
   },
   {
     id: 'pillar', icon: '🏃', name: 'Jugar a pillar',
-    told: (w) => `El gato de ${w} vino a jugar a pillar.`,
+    told: (w) => `${w} vino a jugar a pillar.`,
     run: async (s) => {
       s.pose('corre', 'corre');
       s.box.classList.add('pillar');
@@ -112,7 +112,7 @@ const GAMES: Game[] = [
   },
   {
     id: 'merienda', icon: '🐟', name: 'Merendar juntos',
-    told: (w) => `El gato de ${w} vino a merendar contigo.`,
+    told: (w) => `${w} vino a merendar contigo.`,
     run: async (s) => {
       s.pose('come', 'come');
       for (let i = 0; i < 4; i++) {
@@ -125,7 +125,7 @@ const GAMES: Game[] = [
   },
   {
     id: 'siesta', icon: '💤', name: 'Siesta juntos',
-    told: (w) => `El gato de ${w} vino a echarse la siesta a tu lado.`,
+    told: (w) => `${w} vino a echarse la siesta a tu lado.`,
     run: async (s) => {
       s.pose('duerme', 'duerme');
       purr();
@@ -137,7 +137,7 @@ const GAMES: Game[] = [
   },
   {
     id: 'duo', icon: '🎵', name: 'Tocar a dúo',
-    told: (w) => `El gato de ${w} vino a tocar a dúo contigo.`,
+    told: (w) => `${w} vino a tocar a dúo contigo.`,
     run: async (s) => {
       const mine = duoPhrase();
       if (mine && micSupported()) return playDuo(s, mine);
@@ -212,7 +212,7 @@ async function playDuo(s: Stage, phrase: number[]): Promise<void> {
     stopListening(); // que no se oiga a sí mismo
     i = 0;
     [...dots.children].forEach((d) => d.classList.remove('bien'));
-    tip.textContent = `Escucha al gato de ${s.friend.nick}…`;
+    tip.textContent = `Escucha al ${pet(s.friend.fur)} de ${s.friend.nick}…`;
     s.pose('escucha', 'toca');
     for (const m of phrase) {
       if (over) return;
@@ -241,7 +241,7 @@ async function playDuo(s: Stage, phrase: number[]): Promise<void> {
     }
     done();
   };
-  s.tell('Escucha y repite', `El gato de ${s.friend.nick} toca ${phrase.length} notas. Luego las tocas tú.`);
+  s.tell('Escucha y repite', `El ${pet(s.friend.fur)} de ${s.friend.nick} toca ${phrase.length} notas. Luego las tocas tú.`);
   s.controls(dots, ear.el, tip, h('div', { class: 'opciones' }, button('🔊 Otra vez', () => void play(), 'claro peque'), button('Terminar', () => void finish(false), 'fantasma peque')));
   void play();
   await finished;
@@ -281,7 +281,7 @@ export function visita(friend: Friend, onExit: () => void): void {
   theirs.addEventListener('error', () => (theirs.src = catSrc('saluda', '', '', friend.instrument, friend.fur)), { once: true });
   const box = h('div', { class: 'escenario-visita' }, mine, theirs);
   const extra = h('div', { class: 'visita-extra' });
-  const note = h('div', { class: 'bocadillo' }, `¡Ha venido el gato de ${friend.nick}!`, h('small', {}, '¿A qué jugáis?'));
+  const note = h('div', { class: 'bocadillo' }, `¡Ha venido el ${pet(friend.fur)} de ${friend.nick}!`, h('small', {}, '¿A qué jugáis?'));
   const stage: Stage = {
     friend,
     tell: (text, small = '') => {
@@ -305,7 +305,7 @@ export function visita(friend: Friend, onExit: () => void): void {
     },
   };
   sfx('timbre');
-  say(`¡Ha venido el gato de ${friend.nick}! ¿A qué jugáis?`);
+  say(`¡Ha venido el ${pet(friend.fur)} de ${friend.nick}! ¿A qué jugáis?`);
   let busy = false;
   const shelf = h('div', { class: 'estante' });
   const post = (accion: string) =>
@@ -315,7 +315,7 @@ export function visita(friend: Friend, onExit: () => void): void {
     const b = h('button', { class: 'cosa' }, h('img', { class: 'icono-arte', src: '/arte/regalo.webp', alt: '', draggable: 'false' }), 'Llevar un regalo');
     tap(b, () => {
       if (busy) return;
-      stage.tell(`¿Qué le regalamos al gato de ${friend.nick}?`, `Tienes ${coins(store.state)} monedas.`);
+      stage.tell(`¿Qué le regalamos al ${pet(friend.fur)} de ${friend.nick}?`, `Tienes ${coins(store.state)} monedas.`);
       shelf.replaceChildren(
         ...FOODS.filter((f) => f.price > 0).map((f) => {
           const c = h('button', { class: `cosa comida${coins(store.state) < f.price ? ' cara' : ''}` }, art(f.id), f.name, h('small', {}, `★ ${f.price}`));
@@ -366,7 +366,7 @@ export function visita(friend: Friend, onExit: () => void): void {
       stage.pose('saluda', 'saluda');
       busy = false;
       document.querySelectorAll('.estante .cosa').forEach((x) => x.classList.remove('apagada'));
-      note.replaceChildren('¡Qué bien lo hemos pasado!', h('small', {}, `Se lo contaremos al gato de ${friend.nick}.`));
+      note.replaceChildren('¡Qué bien lo hemos pasado!', h('small', {}, `Se lo contaremos al ${pet(friend.fur)} de ${friend.nick}.`));
       post(g.id);
     });
     return b;
@@ -399,7 +399,7 @@ export async function pendingVisits(profile: string): Promise<{ msg: string; fri
     if (!friend) return null;
     const food = v.accion.startsWith('regalo-') ? FOODS.find((f) => f.id === v.accion.slice(7)) : undefined;
     const g = GAMES.find((x) => x.id === v.accion);
-    const told = food ? `El gato de ${friend.nick} te ha traído un regalo: ${food.name.toLowerCase()}. Está en «Mi gato», en la comida.` : g?.told(friend.nick);
+    const told = food ? `El ${pet(friend.fur)} de ${friend.nick} te ha traído un regalo: ${food.name.toLowerCase()}. Está en «Mi ${pet()}», en la comida.` : g?.told(`El ${pet(friend.fur)} de ${friend.nick}`);
     if (!told) return null;
     return { msg: told + (r.visitas.length > 1 ? ' ¡Y alguna visita más!' : ''), friend };
   } catch {

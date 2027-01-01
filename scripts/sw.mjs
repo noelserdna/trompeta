@@ -20,14 +20,14 @@ const list = files
     hash.update(readFileSync(p));
     return '/' + relative(dist, p).split('\\').join('/');
   })
-  .filter((u) => !skip.test(u) && !/prueba|lab/.test(u) && !/^\/gato\/(.+\.[a-z]+|naranja\/.+-.+)\.webp$/.test(u))
+  .filter((u) => !skip.test(u) && !/prueba|lab/.test(u) && !/^\/gato\/(.+\.[a-z]+|naranja\/.+-.+)\.webp$/.test(u) && !/^\/perro\//.test(u))
   .map((u) => (u === '/index.html' ? '/' : u))
-  .sort(); // los instrumentos de colores y los disfraces del gato naranja se guardan al usarlos
+  .sort(); // los instrumentos de colores, los disfraces del gato naranja y el perro se guardan al usarlos
 const version = hash.digest('hex').slice(0, 12);
 
 // Lo que se guarda al usarlo. Va como objeto RegExp porque, escrita dentro de la plantilla, perdía
 // las barras invertidas y el service worker fallaba con cada dibujo que no estaba guardado.
-const KEEP = /^\/(gato|audio|arte)\//;
+const KEEP = /^\/(gato|perro|audio|arte)\//;
 
 const sw = `// Generado por scripts/sw.mjs. No editar.
 const CACHE = 'trompeta-${version}';

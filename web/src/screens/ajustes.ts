@@ -2,7 +2,7 @@
 // del gato, la música y dejar el iPad a punto. Lo demás (deberes, instrumento, borrar la cuenta) está
 // en la Zona del tutor, a la que se llega desde aquí con el código.
 import { h } from '../ui/dom';
-import { button, screen, show, topBar } from '../ui/common';
+import { pet, button, screen, show, topBar } from '../ui/common';
 import { musicOn, setMusic } from '../audio/musica';
 import { setVoice, voiceOn } from '../speech';
 import { store } from '../store';
@@ -43,11 +43,11 @@ export function misAjustes(): void {
   const sound = h('section', { class: 'tarjeta' },
     h('h2', {}, '🔊 Sonido'),
     h('div', { class: 'chips', style: 'align-items:center' },
-      button(voiceOn() ? 'Voz del gato: sí' : 'Voz del gato: no', () => {
+      button(voiceOn() ? `Voz del ${pet()}: sí` : `Voz del ${pet()}: no`, () => {
         setVoice(!voiceOn());
         misAjustes();
       }, 'claro peque'),
-      button(musicOn() ? 'Música en «Mi gato»: sí' : 'Música en «Mi gato»: no', () => {
+      button(musicOn() ? `Música en «Mi ${pet()}»: sí` : `Música en «Mi ${pet()}»: no`, () => {
         setMusic(!musicOn());
         misAjustes();
       }, 'claro peque'),

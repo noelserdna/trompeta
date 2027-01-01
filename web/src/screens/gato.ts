@@ -3,7 +3,7 @@
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
 import { music } from '../audio/musica';
 import { h, tap } from '../ui/dom';
-import { art, catImg, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
+import { art, catImg, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, isDog, pet, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
 import { byHorn } from '../music/instrumento';
 import { store, type Fur } from '../store';
@@ -21,7 +21,7 @@ export const FOODS: Food[] = [
   { id: 'pescado', icon: '🐟', name: 'Pescado', price: 3, yum: '¡Pescado! Mi favorito.' },
   { id: 'gamba', icon: '🍤', name: 'Gamba', price: 4, yum: '¡Ñam, ñam! Gambita.' },
   { id: 'pollo', icon: '🍗', name: 'Pollo', price: 4, yum: '¡Qué rico el pollo!' },
-  { id: 'sushi', icon: '🍣', name: 'Sushi', price: 5, yum: '¡Soy un gato muy fino!' },
+  { id: 'sushi', icon: '🍣', name: 'Sushi', price: 5, yum: '¡Qué fino soy!' },
   { id: 'helado', icon: '🍦', name: 'Helado', price: 6, yum: '¡Brrr! ¡Qué frío y qué rico!' },
   { id: 'tarta', icon: '🍰', name: 'Tarta', price: 8, yum: '¡Una fiesta en mi barriga!' },
 ];
@@ -266,7 +266,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
         gato(tab);
         confettiBurst();
         say('¡Qué guapo estoy!');
-      }, () => aviso('Hace falta conexión para cambiar de gato')));
+      }, () => aviso('Hace falta conexión para cambiarlo')));
     });
     return b;
   }
@@ -282,21 +282,26 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       panel.prepend(...items);
       if (items.length) {
         sfx('regalo');
-        tell(gifts.length > 1 ? '¡Tengo regalos!' : `¡El gato de ${gifts[0].nick} me ha traído un regalo!`, 'Dámelo: no gasta monedas.');
+        tell(gifts.length > 1 ? '¡Tengo regalos!' : `¡${gifts[0].nick} me ha mandado un regalo!`, 'Dámelo: no gasta monedas.');
       }
     });
   }
   else if (tab === 'juguetes') panel.append(...TOYS.map(toyItem));
-  else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)), furItem('negro', 'Gato negro'), furItem('naranja', 'Gato naranja'));
-  else if (tab === 'trompetas') panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));
+  else if (tab === 'disfraces') {
+    const furs = [furItem('negro', 'Gato negro'), furItem('naranja', 'Gato naranja'), furItem('yorkshire', 'Perro yorkshire')];
+    // El perro aún no tiene disfraces dibujados: solo se puede cambiar de animal.
+    if (isDog()) panel.append(h('div', { class: 'estante vacio' }, 'El perro todavía no tiene disfraces. ¡Pronto!'), ...furs);
+    else panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)), ...furs);
+  }
+  else if (tab === 'trompetas') panel.append(...(isDog() ? [h('div', { class: 'estante vacio' }, `El perro todavía no tiene ${byHorn('trompetas', 'bombardinos')} de colores. ¡Pronto!`)] : [wearable('horn', null), ...HORNS.map((t) => wearable('horn', t))]));
   else {
     // Los gatos de las otras cuentas de la familia: tocar uno lo invita a casa.
-    panel.append(h('div', { class: 'estante vacio' }, 'Buscando a los gatos de la familia…'));
+    panel.append(h('div', { class: 'estante vacio' }, 'Buscando a los amigos de la familia…'));
     void loadFriends().then((friends: Friend[]) => {
       if (!panel.isConnected) return;
-      if (!friends.length) return panel.replaceChildren(h('div', { class: 'estante vacio' }, 'Aún no hay más gatos en la familia. Cuando alguien más tenga su cuenta, podréis visitaros.'));
+      if (!friends.length) return panel.replaceChildren(h('div', { class: 'estante vacio' }, 'Aún no hay más amigos en la familia. Cuando alguien más tenga su cuenta, podréis visitaros.'));
       panel.replaceChildren(...friends.map((f) => {
-        const b = h('button', { class: 'cosa' }, catImg(friendSrc(f, 'saluda'), catSrc('saluda', '', '', f.instrument, f.fur)), `Gato de ${f.nick}`, h('small', {}, '🐾 Invitar'));
+        const b = h('button', { class: 'cosa' }, catImg(friendSrc(f, 'saluda'), catSrc('saluda', '', '', f.instrument, f.fur)), `${f.fur === 'yorkshire' ? 'Perro' : 'Gato'} de ${f.nick}`, h('small', {}, '🐾 Invitar'));
         tap(b, () => visita(f, () => gato('amigos')));
         return b;
       }));
@@ -304,7 +309,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
   }
 
   show(screen(
-    topBar('Mi gato', () => void inicio(), money),
+    topBar(`Mi ${pet()}`, () => void inicio(), money),
     h('div', { class: 'casa' },
       h('div', { class: 'lado' }, note, stage, button(asleep ? '☀️ Despertar' : '💤 A dormir', () => gato(tab, !asleep), 'claro peque')),
       h('div', { class: 'derecha' }, tabs, asleep ? h('div', { class: 'estante vacio' }, 'Ahora duerme. Despiértalo para darle de comer o cambiarlo.') : panel),

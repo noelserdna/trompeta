@@ -1,6 +1,6 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { art, button, hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
+import { pet, art, button, hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
 import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
@@ -41,7 +41,7 @@ export async function openHomework(hw: Homework): Promise<void> {
 }
 
 export function openRefuerzo(r: Refuerzo): void {
-  sesion({ notes: r.notes ?? [], contrast: r.contrast, refuerzo: r.key, title: 'Refuerzo del gato', onExit: () => void inicio() });
+  sesion({ notes: r.notes ?? [], contrast: r.contrast, refuerzo: r.key, title: `Refuerzo del ${pet()}`, onExit: () => void inicio() });
 }
 
 async function openHomeworkPiece(hw: Homework, back: () => void): Promise<void> {
@@ -60,7 +60,7 @@ export async function inicio(): Promise<void> {
   const due = dueItems(st).length;
   void loadPieces();
 
-  const greeting = st.sessions === 0 ? `¡Hola, ${p.nick}! Soy tu gato músico. ¿Empezamos?` : today >= 2 ? `¡Cuánto has practicado hoy, ${p.nick}!` : `¡Hola, ${p.nick}! ¿Seguimos?`;
+  const greeting = st.sessions === 0 ? `¡Hola, ${p.nick}! Soy tu ${pet()} músico. ¿Empezamos?` : today >= 2 ? `¡Cuánto has practicado hoy, ${p.nick}!` : `¡Hola, ${p.nick}! ¿Seguimos?`;
   const bubble = h('div', { class: 'bocadillo' }, greeting, h('small', {}, `Vas por «${cur.title}».`));
   const hwSlot = h('div');
   const go = (fn: () => void) => () => {
@@ -129,7 +129,7 @@ export async function inicio(): Promise<void> {
       h('div', { class: 'centro' },
         hwSlot,
         h('div', { class: 'atajos' },
-          shortcut(art('casa', 'icono-atajo'), 'Mi gato', () => gato()),
+          shortcut(art('casa', 'icono-atajo'), `Mi ${pet()}`, () => gato()),
           shortcut(art('cuaderno', 'icono-atajo'), 'Mi cuaderno', () => void cuaderno()),
           shortcut(art('tambor', 'icono-atajo'), 'Ritmo', () => ritmo()),
           shortcut(hornIcon(), 'Toco libre', () => void import('./libre').then((m) => m.libre())),
@@ -154,7 +154,7 @@ export async function inicio(): Promise<void> {
   const paintHomework = (hw: Homework | null) => {
     if (hw && (hw.notes.length || hw.piece)) return hwSlot.replaceChildren(card('📌', 'Deberes de esta semana', hw.text || hw.notes.map(nameOf).join(' · '), () => openHomework(hw)));
     const r = currentRefuerzo(store.allEvents(), st, iaChoice(cachedIa(p.id)));
-    if (r) return hwSlot.replaceChildren(card('🐾', 'El gato ha visto algo', r.line, () => openRefuerzo(r), 'refuerzo'));
+    if (r) return hwSlot.replaceChildren(card('🐾', `El ${pet()} ha visto algo`, r.line, () => openRefuerzo(r), 'refuerzo'));
     if (due) return hwSlot.replaceChildren(card('🔁', 'Repaso', 'Las notas que toca recordar hoy', () => sesion({ review: true, notes: [], title: 'Repaso', onExit: () => void inicio() })));
     hwSlot.replaceChildren();
   };

@@ -4,9 +4,11 @@
 import { api } from './api';
 import { setInstrument, type Clef, type Instrument } from './music/instrumento';
 import { tuneLevels } from './music/curriculum';
+import { petVoice } from './audio/player';
 import { apply, derive, emptyState, type GameEvent, type State } from './state';
 
-export type Fur = 'negro' | 'naranja';
+/** Cómo es el animal de la cuenta: gato negro, gato naranja o perro yorkshire. */
+export type Fur = 'negro' | 'naranja' | 'yorkshire';
 export interface Profile {
   id: string;
   nick: string;
@@ -23,6 +25,7 @@ export const isTutorAccount = (p: Profile | null | undefined): boolean => p?.rol
 /** Pone la app entera en el instrumento y la clave de la cuenta. */
 function tune(p: Profile | null): void {
   setInstrument(p?.instrument, p?.clef);
+  petVoice(p?.fur === 'yorkshire');
   tuneLevels();
 }
 

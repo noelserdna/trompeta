@@ -115,7 +115,7 @@ export async function perfiles(): Promise<void> {
         tap(b, () => follow(b, create(nick, instrument, id)));
         return b;
       };
-      ask('¿Cómo es tu gato?', 'Luego lo puedes cambiar en su casa.', [card('negro', 'Negro'), card('naranja', 'Naranja')], () => pickInstrument(nick));
+      ask('¿Quién toca contigo?', 'Luego lo puedes cambiar en su casa.', [card('negro', 'Gato negro'), card('naranja', 'Gato naranja'), card('yorkshire', 'Perro yorkshire')], () => pickInstrument(nick));
     };
     /** Última pregunta, opcional: una clave para que nadie más entre en su cuenta. */
     const offerPin = (p: Profile) => {

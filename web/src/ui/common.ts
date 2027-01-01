@@ -27,8 +27,14 @@ const DRESSED: Pose[] = ['saluda', 'celebra', 'escucha', 'senala', 'toca', 'anim
 /** Posturas en las que no lleva la trompeta. */
 const NO_HORN: Pose[] = ['cara', 'come', 'corre', 'acecha', 'atrapa'];
 
+/** ¿El animal es el perro? (aún sin disfraces ni trompetas de colores). */
+export const isDog = (fur: Fur | undefined = store.profile?.fur): boolean => fur === 'yorkshire';
+/** «gato» o «perro», para los textos. */
+export const pet = (fur: Fur | undefined = store.profile?.fur): string => (isDog(fur) ? 'perro' : 'gato');
+
 /** Dibujo del gato con el disfraz y la trompeta que lleva puestos. */
 export function catSrc(pose: Pose, suit = store.state.suit, horn = store.state.horn, instrument: Instrument = instrumentNow(), fur: Fur = store.profile?.fur ?? 'negro'): string {
+  if (isDog(fur)) return `/perro/${instrument === 'bombardino' && !NO_HORN.includes(pose) ? 'bombardino/' : ''}${pose}.webp`;
   let file: string = pose;
   if (suit && pose !== 'cara') file = `${DRESSED.includes(pose) ? pose : 'saluda'}-${suit}`;
   const dir = (fur === 'naranja' ? 'naranja/' : '') + (instrument === 'bombardino' && !NO_HORN.includes(pose) ? 'bombardino/' : '');
