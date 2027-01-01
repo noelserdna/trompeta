@@ -2079,3 +2079,5 @@ img.cojin { position: absolute; bottom: 2%; left: 50%; transform: translateX(-50
 .tecla-num { font-size: 38px; font-weight: 900; color: #1b1b2f; }
 .teclado-num .clave-puntos span { width: 18px; height: 18px; }
 .teclado-num .recordar { color: #1b1b2f; }
+.mayores .btn.fantasma { color: #3b3f6b; background: #ece3cc; }
+.mayores .btn.fantasma.borrar { color: #b23b25; background: #f6ddd2; }

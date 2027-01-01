@@ -254,6 +254,8 @@ export function guard(leave: () => void): void {
   const check = async (ms: number) => {
     const p = store.profile;
     if (!p || asking || isOpen(p, ms) || document.querySelector('.velo-clave')) return;
+    // El tutor mirando la cuenta de un alumno (en su dispositivo o con la zona abierta) no es el alumno.
+    if (p.id !== store.lastProfileId() || document.querySelector('.pestanas-tutor, .zona-codigo')) return;
     if (ms === IDLE_MS && document.querySelector('.progreso')) return;
     asking = true;
     const ok = await pedirClave(p, 'No soy yo');

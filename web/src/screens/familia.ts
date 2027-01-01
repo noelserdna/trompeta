@@ -285,7 +285,49 @@ async function familyTab(body: HTMLElement, all: Profile[]): Promise<void> {
     }, 'fantasma peque')),
   );
 
-  body.replaceChildren(share, accounts, data, code);
+  // ── Clave de Anthropic de la familia ──
+  const iaFam = h('section', { class: 'tarjeta' }, h('h2', {}, '🐾 Clave de Anthropic (refuerzo con IA)'), h('p', {}, 'Mirando…'));
+  const paintIaFam = async () => {
+    let st: { cifrado: boolean; app: { ultimos4: string; desde: number } | null; servidor: { ultimos4: string } | null };
+    try {
+      st = await api('/ia/familia');
+    } catch (e) {
+      const err = (await errorOf(Promise.reject(e))) ?? 'error';
+      iaFam.replaceChildren(h('h2', {}, '🐾 Clave de Anthropic (refuerzo con IA)'), h('p', {}, IA_ERRORS[err] ?? 'Hace falta conexión para ver la clave.'));
+      return;
+    }
+    if (!iaFam.isConnected) return;
+    const field = h('input', { class: 'campo-ia', type: 'password', autocomplete: 'off', placeholder: 'sk-ant-…', style: 'flex:1;min-width:260px' }) as HTMLInputElement;
+    const now = st.app
+      ? `Puesta desde la app · termina en …${st.app.ultimos4} · desde el ${new Date(st.app.desde).toLocaleDateString('es-ES')}.`
+      : st.servidor
+        ? `Se usa la guardada en el servidor (termina en …${st.servidor.ultimos4}). Si pegas otra aquí, se usará esa en su lugar.`
+        : 'No hay ninguna: la IA solo funciona en las cuentas que tengan clave propia.';
+    iaFam.replaceChildren(
+      h('h2', {}, '🐾 Clave de Anthropic (refuerzo con IA)'),
+      h('p', {}, 'La usan todas las cuentas de la familia que tengan la IA activa, salvo las que tengan una clave propia (se pone en la pestaña de cada alumno). Se guarda cifrada y no se vuelve a mostrar; se crea en console.anthropic.com.'),
+      h('p', {}, h('b', {}, 'Ahora: '), now),
+      st.cifrado
+        ? h('div', { class: 'chips', style: 'align-items:center' }, field, button(st.app || st.servidor ? 'Cambiar la clave' : 'Guardar la clave', async () => {
+            const err = await errorOf(api('/ia/familia', { method: 'PUT', body: JSON.stringify({ clave: field.value }) }));
+            field.value = '';
+            if (err) return sayError(err);
+            aviso('Clave guardada y comprobada ✓');
+            void paintIaFam();
+          }, 'claro peque'))
+        : h('p', {}, 'Falta preparar el cifrado en el servidor.'),
+      st.app ? h('div', { class: 'chips', style: 'margin-top:10px' }, button('Quitar la clave de la app', async () => {
+        if (!confirm(st.servidor ? '¿Quitar esta clave? Se volverá a usar la del servidor.' : '¿Quitar la clave? La IA se parará en las cuentas sin clave propia.')) return;
+        const err = await errorOf(api('/ia/familia', { method: 'DELETE' }));
+        if (err) return sayError(err);
+        aviso('Clave quitada');
+        void paintIaFam();
+      }, 'fantasma peque')) : '',
+    );
+  };
+  void paintIaFam();
+
+  body.replaceChildren(share, accounts, iaFam, data, code);
 }
 
 /**
@@ -568,7 +610,7 @@ function iaSection(profile: string, s: IaStatus | null, reload: () => void): Nod
   const pin = () => ''; // con el permiso del tutor no hace falta volver a escribir el código
   const rows: Node[] = [];
   if (s.clave) {
-    rows.push(h('p', {}, s.clave.familia ? `Usa la clave de Anthropic de la familia (guardada en el servidor) · termina en …${s.clave.ultimos4}` : `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
+    rows.push(h('p', {}, s.clave.familia ? `Usa la clave de Anthropic de la familia (se cambia en la pestaña «Familia») · termina en …${s.clave.ultimos4}` : `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
       h('div', { class: 'chips', style: 'align-items:center' },
         button(s.activa ? 'IA en esta cuenta: sí' : 'IA en esta cuenta: no', async () => say(await setActive(profile, pin(), !s.activa), s.activa ? 'IA desactivada' : 'IA activada ✓'), 'claro peque'),
         s.clave.familia ? null : button('Quitar la clave', async () => {

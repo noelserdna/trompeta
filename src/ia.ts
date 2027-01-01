@@ -26,7 +26,15 @@ export const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt
 
 /** La familia original es la única que puede usar la clave de Anthropic guardada en el Worker. */
 export const HOME = 'casa';
-const familyKey = (env: IaEnv, fam: string): string | null => (fam === HOME ? env.ANTHROPIC_API_KEY ?? null : null);
+/** Dónde va la clave de Anthropic de una familia, puesta desde la app (cifrada como las de las cuentas). */
+const famSlot = (fam: string) => `familia:${fam}`;
+/**
+ * La clave común de una familia: la que puso el tutor en la app o, si no hay, en la familia original,
+ * el secreto del Worker. Las cuentas con clave propia usan la suya.
+ */
+async function familyKey(env: IaEnv, fam: string): Promise<string | null> {
+  return (await loadKey(env, famSlot(fam))) ?? (fam === HOME ? env.ANTHROPIC_API_KEY ?? null : null);
+}
 
 export async function pinHash(pin: string, salt: Uint8Array): Promise<string> {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
@@ -121,6 +129,35 @@ export async function handleIa(path: string, request: Request, env: IaEnv, fam: 
     return json({ ok: true });
   }
 
+  // Clave de Anthropic de la familia: la ve, la pone y la quita el tutor.
+  if (path === '/ia/familia') {
+    if (!tutor) return json({ error: 'tutor' }, 403);
+    if (method === 'GET') {
+      const own = await env.DB.prepare('SELECT ultimos4, updated_at FROM ia_claves WHERE profile_id = ?').bind(famSlot(fam)).first<{ ultimos4: string; updated_at: number }>();
+      const server = fam === HOME && env.ANTHROPIC_API_KEY ? env.ANTHROPIC_API_KEY.slice(-4) : null;
+      return json({ cifrado: !!(await cipherKey(env)), app: own ? { ultimos4: own.ultimos4, desde: own.updated_at } : null, servidor: server ? { ultimos4: server } : null });
+    }
+    if (method === 'DELETE') {
+      await env.DB.prepare('DELETE FROM ia_claves WHERE profile_id = ?').bind(famSlot(fam)).run();
+      return json({ ok: true });
+    }
+    if (method === 'PUT') {
+      const b = (await request.json().catch(() => ({}))) as { clave?: string };
+      const apiKey = (b.clave ?? '').trim();
+      if (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(apiKey)) return json({ error: 'clave_formato' }, 400);
+      if (!(await cipherKey(env))) return json({ error: 'sin_cifrado' }, 500);
+      let works: boolean;
+      try {
+        works = await keyWorks(apiKey);
+      } catch {
+        return json({ error: 'sin_conexion' }, 502);
+      }
+      if (!works) return json({ error: 'clave_no_vale' }, 400);
+      await saveKey(env, famSlot(fam), apiKey);
+      return json({ ok: true, ultimos4: apiKey.slice(-4) });
+    }
+  }
+
   const m = /^\/ia\/([A-Za-z0-9_-]{6,64})(\/[a-z]+)?$/.exec(path);
   if (!m || !ID.test(m[1])) return json({ error: 'no_existe' }, 404);
   const profile = m[1];
@@ -131,7 +168,7 @@ export async function handleIa(path: string, request: Request, env: IaEnv, fam: 
   // Estado: si está activa, si hay clave (solo los 4 últimos caracteres) y el último plan.
   if (sub === '' && method === 'GET') {
     const own = await env.DB.prepare('SELECT ultimos4, updated_at FROM ia_claves WHERE profile_id = ?').bind(profile).first<{ ultimos4: string; updated_at: number }>();
-    const shared = familyKey(env, fam);
+    const shared = await familyKey(env, fam);
     const key = own ? { ...own, familia: false } : shared ? { ultimos4: shared.slice(-4), updated_at: 0, familia: true } : null;
     const last = await env.DB.prepare("SELECT id, created_at, finished_at, plan FROM analisis WHERE profile_id = ? AND estado = 'hecho' ORDER BY created_at DESC LIMIT 1").bind(profile).first<{ id: string; created_at: number; finished_at: number; plan: string }>();
     const queued = await env.DB.prepare("SELECT estado, created_at FROM analisis WHERE profile_id = ? AND estado IN ('pendiente', 'en_curso') LIMIT 1").bind(profile).first<{ estado: string; created_at: number }>();
@@ -180,7 +217,7 @@ export async function handleIa(path: string, request: Request, env: IaEnv, fam: 
     const resumen = JSON.stringify(b.resumen ?? null);
     if (resumen.length < 10 || resumen.length > 30_000) return json({ error: 'datos' }, 400);
     if (!exists.ai) return json({ error: 'apagada' }, 409);
-    if (!familyKey(env, fam) && !(await env.DB.prepare('SELECT 1 AS x FROM ia_claves WHERE profile_id = ?').bind(profile).first())) return json({ error: 'sin_clave' }, 409);
+    if (!(await familyKey(env, fam)) && !(await env.DB.prepare('SELECT 1 AS x FROM ia_claves WHERE profile_id = ?').bind(profile).first())) return json({ error: 'sin_clave' }, 409);
     const now = Date.now();
     const lastOf = async (manual: boolean | null) =>
       (await env.DB.prepare(`SELECT MAX(created_at) AS t FROM analisis WHERE profile_id = ? AND estado != 'error'${manual === null ? '' : ` AND manual = ${manual ? 1 : 0}`}`).bind(profile).first<{ t: number | null }>())?.t ?? 0;
@@ -280,7 +317,7 @@ export async function runQueue(env: IaEnv): Promise<void> {
       env.DB.prepare('UPDATE analisis SET estado = ?, plan = ?, error = ?, finished_at = ? WHERE id = ?').bind(estado, plan, error, Date.now(), job.id).run();
     try {
       const on = await env.DB.prepare('SELECT ai, family_id FROM profiles WHERE id = ?').bind(job.profile_id).first<{ ai: number; family_id: string }>();
-      const apiKey = on?.ai ? ((await loadKey(env, job.profile_id)) ?? familyKey(env, on.family_id)) : null;
+      const apiKey = on?.ai ? ((await loadKey(env, job.profile_id)) ?? (await familyKey(env, on.family_id))) : null;
       if (!apiKey) {
         await finish('error', null, 'sin_clave');
         continue;
