@@ -1,7 +1,8 @@
 // Clave secreta de cada cuenta: cuatro dibujos (cada uno es una cifra del 1 al 9). Es opcional y sirve
 // para que un hermano no entre en la cuenta del otro, no para proteger secretos: se comprueba en el
 // propio dispositivo, así que funciona también sin conexión.
-import { autofocus, h, tap } from './ui/dom';
+import { h, tap } from './ui/dom';
+import { pedirNumero } from './ui/numpad';
 import { aviso, button, catSrc } from './ui/common';
 import { api, isTutor } from './api';
 import { store, type Profile } from './store';
@@ -158,32 +159,25 @@ function forgot(p: Profile): Promise<boolean> {
       return false;
     });
   }
-  return new Promise((resolve) => {
-    const field = h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: 'Código del tutor' }) as HTMLInputElement;
-    const ui = overlay(
-      h('h2', {}, '¿Se te olvidó?'),
-      h('p', {}, 'Pide a tu tutor (tu padre, tu madre o tu profe) que escriba su código: así se quita la clave y luego puedes poner otra.'),
-      field,
-      h('div', { class: 'opciones' },
-        button('Quitar la clave', async () => {
-          try {
-            await api(`/profiles/${p.id}/pin`, { method: 'DELETE', body: JSON.stringify({ mayores: field.value.trim() }) });
-          } catch (e) {
-            const st = (e as { status?: number }).status;
-            return aviso(st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un poco.' : 'Hace falta conexión');
-          }
-          savePin(p, null);
-          ui.close();
-          aviso('Clave quitada');
-          resolve(true);
-        }),
-        button('Volver', () => {
-          ui.close();
-          resolve(false);
-        }, 'fantasma peque'),
-      ),
-    );
-    autofocus(field, 200);
+  // El tutor escribe su código en el teclado de la pantalla (encima del teclado de dibujos).
+  return pedirNumero({
+    title: '¿Se te olvidó?',
+    sub: 'Tu tutor (tu padre, tu madre o tu profe) escribe aquí su código y la clave se quita.',
+    ok: 'Quitar la clave',
+    check: async (v) => {
+      try {
+        await api(`/profiles/${p.id}/pin`, { method: 'DELETE', body: JSON.stringify({ mayores: v }) });
+        return null;
+      } catch (e) {
+        const st = (e as { status?: number }).status;
+        return st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un poco.' : 'Hace falta conexión';
+      }
+    },
+  }).then((v) => {
+    if (v === null) return false;
+    savePin(p, null);
+    aviso('Clave quitada');
+    return true;
   });
 }
 

@@ -1,6 +1,7 @@
 // La puerta de la app: entrar en una familia con su enlace (o su código), o crear una familia nueva.
 // Quien crea la familia es su tutor: un padre o una madre con sus hijos, o un profe con sus alumnos.
 import { autofocus, h } from '../ui/dom';
+import { pedirNumero } from '../ui/numpad';
 import { aviso, button, cat, screen, show } from '../ui/common';
 import { setFamilyCode, setTutor } from '../api';
 import { setFamily, type FamilyInfo } from '../familia-info';
@@ -47,22 +48,23 @@ export function crearFamilia(next: () => void, back: () => void): void {
   const name = field('Nombre de la familia o del grupo (p. ej. «Alumnos de Marta»)', { maxlength: '40' });
   const nick = field('Tu nombre', { maxlength: '20', autocapitalize: 'words' });
   const prof = field('Nombre del profesor (opcional)', { maxlength: '40', autocapitalize: 'words' });
-  const pin = field('Código del tutor (4 a 6 cifras)', { type: 'password', inputmode: 'numeric', maxlength: '6' });
-  const again = field('Repite el código', { type: 'password', inputmode: 'numeric', maxlength: '6' });
   let busy = false;
   const tutorId = uid();
   const go = async () => {
     if (busy) return;
     if (!name.value.trim()) return aviso('Pon un nombre a la familia o al grupo');
     if (!nick.value.trim()) return aviso('Escribe tu nombre');
-    if (!/^\d{4,6}$/.test(pin.value.trim())) return aviso('El código del tutor son de 4 a 6 cifras');
-    if (pin.value.trim() !== again.value.trim()) return aviso('Los dos códigos no son iguales');
+    // El código del tutor, en el teclado de la pantalla (el del iPad a veces no sale en estos campos).
+    const pin = await pedirNumero({ title: 'Elige el código del tutor', sub: 'De 4 a 6 cifras. Con él entrarás en tu zona. No se lo digas a los niños.', ok: 'Seguir' });
+    if (pin === null) return;
+    const again = await pedirNumero({ title: 'Repítelo', ok: 'Crear la familia', check: async (v) => (v === pin ? null : 'No es igual. Vuelve a escribirlo.') });
+    if (again === null) return;
     busy = true;
     try {
       const res = await fetch('/api/familias', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ nombre: name.value, profesor: prof.value, pin: pin.value.trim(), tutor: { id: tutorId, nick: nick.value, avatar: 'luna' } }),
+        body: JSON.stringify({ nombre: name.value, profesor: prof.value, pin, tutor: { id: tutorId, nick: nick.value, avatar: 'luna' } }),
       });
       const r = (await res.json()) as { codigo?: string; token?: string; expires?: number; familia?: FamilyInfo; error?: string };
       if (!res.ok || !r.codigo || !r.token) {
@@ -84,7 +86,7 @@ export function crearFamilia(next: () => void, back: () => void): void {
   };
   show(screen(h('div', { class: 'perfiles crear-familia' }, h('h1', {}, 'Crear una familia'),
     h('p', { class: 'aviso-nube' }, 'Serás su tutor: tendrás el enlace para tus hijos o tus alumnos, y un código para ver cómo van, ponerles deberes y cambiar sus ajustes.'),
-    name, nick, prof, pin, again,
+    name, nick, prof,
     h('div', { class: 'opciones' }, button('Volver', back, 'fantasma peque'), button('Crear la familia', go)))));
   autofocus(name);
 }

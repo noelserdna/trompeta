@@ -221,13 +221,16 @@ await page.waitForSelector('.mis-ajustes section');
 await pause(300);
 await snap('mis-ajustes');
 await press('.btn:has-text("Abrir la Zona del tutor")');
-await page.waitForSelector('.zona-codigo input');
+await page.waitForSelector('.teclado-num');
+await snap('codigo-tutor');
 {
   const pin = process.env.TUTOR_PIN ?? '4321';
-  const create = await page.locator('.zona-codigo .btn:has-text("Crear el código")').count();
-  await page.fill('.zona-codigo input >> nth=0', pin);
-  if (create) await page.fill('.zona-codigo input >> nth=1', pin);
-  await press(create ? '.zona-codigo .btn:has-text("Crear el código")' : '.zona-codigo .btn:has-text("Entrar")');
+  const create = await page.locator('.teclado-num h2:has-text("Elige")').count();
+  for (let round = 0; round < (create ? 2 : 1); round++) {
+    for (const d of pin) await press(`.teclado-num .tecla-num[aria-label="${d}"]`);
+    await press('.teclado-num .tecla-num[aria-label="Aceptar"]');
+    await pause(400);
+  }
 }
 await page.waitForSelector('.mayores section', { timeout: 6000 });
 await pause(500);

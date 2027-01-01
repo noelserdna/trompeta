@@ -2076,3 +2076,6 @@ img.cojin { position: absolute; bottom: 2%; left: 50%; transform: translateX(-50
 .perfil-tutor { border: 0; border-radius: 999px; padding: 10px 20px; font: inherit; font-size: 19px; font-weight: 800; background: rgba(255, 248, 231, 0.18); color: inherit; cursor: pointer; }
 .crear-familia .campo { font-size: 20px; }
 .saludo-ajustes { font-size: 22px; font-weight: 800; margin: 4px 6px 14px; color: #fff8e7; }
+.tecla-num { font-size: 38px; font-weight: 900; color: #1b1b2f; }
+.teclado-num .clave-puntos span { width: 18px; height: 18px; }
+.teclado-num .recordar { color: #1b1b2f; }

@@ -1,7 +1,8 @@
 // Zona del tutor: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes que
 // manda el profesor, se ve qué celebrar y qué practicar juntos, y se lleva la familia: enlace, cuentas
 // y código. Se entra con el código del tutor, desde su cuenta o desde la tablet del alumno.
-import { autofocus, h, tap } from '../ui/dom';
+import { h, tap } from '../ui/dom';
+import { pedirNumero } from '../ui/numpad';
 import { aviso, button, cat, screen, show, topBar } from '../ui/common';
 import { currentRefuerzo } from '../analisis/refuerzo';
 import { cachedIa, iaChoice, IA_ERRORS, loadIa, maybeQueue, putKey, removeKey, setActive, type IaStatus } from '../analisis/ia';
@@ -61,47 +62,47 @@ export async function familia(back: () => void = () => void inicio()): Promise<v
   const fam = family() ?? (await loadFamily());
   const home = homeProfile();
   const mine = isTutorAccount(home);
-  const field = (ph: string) => h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: ph, style: 'max-width:320px' }) as HTMLInputElement;
-  const pin = field('Código del tutor');
-  const again = field('Repítelo');
+  const create = !fam?.tieneCodigo;
   const remember = h('input', { type: 'checkbox', checked: mine }) as HTMLInputElement;
   const rememberRow = h('label', { class: 'recordar' }, remember, ' Este dispositivo es mío: no pedir el código en 30 días');
-  const create = !fam?.tieneCodigo;
-  const enter = async () => {
-    const v = pin.value.trim();
-    if (!/^\d{4,6}$/.test(v)) return aviso('El código son de 4 a 6 cifras');
-    if (create && v !== again.value.trim()) return aviso('Los dos códigos no son iguales');
+  const send = async (v: string): Promise<string | null> => {
     try {
       const r = await api<{ token: string; expires: number }>(create ? '/familia/pin' : '/familia/tutor', { method: 'POST', body: JSON.stringify(create ? { nuevo: v, recordar: remember.checked } : { pin: v, recordar: remember.checked }) });
       setTutor(r.token, r.expires);
       if (fam) setFamily({ ...fam, tieneCodigo: true });
       void loadFamily();
-      await zonaTutor();
+      return null;
     } catch (e) {
       const st = (e as { status?: number }).status;
-      pin.value = '';
-      again.value = '';
-      if (st === 409) {
-        if (fam) setFamily({ ...fam, tieneCodigo: false });
-        return void familia(back);
-      }
-      aviso(st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un minuto.' : 'Hace falta conexión');
+      if (st === 409 && fam) setFamily({ ...fam, tieneCodigo: false });
+      return st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un minuto.' : st === 409 ? 'Aún no hay código: vuelve y créalo' : 'Hace falta conexión';
     }
   };
-  pin.addEventListener('keydown', (e) => e.key === 'Enter' && void enter());
-  again.addEventListener('keydown', (e) => e.key === 'Enter' && void enter());
+  /** El código en el teclado de la pantalla (y, si es nuevo, dos veces). */
+  const ask = async () => {
+    if (create) {
+      const first = await pedirNumero({ title: 'Elige el código del tutor', sub: 'De 4 a 6 cifras. No se lo digas a los niños.', ok: 'Seguir', extra: rememberRow });
+      if (first === null) return;
+      const again = await pedirNumero({ title: 'Repítelo', sub: 'Para comprobar que es el que querías.', ok: 'Crear el código', check: async (v) => (v !== first ? 'No es igual. Vuelve a escribirlo.' : send(v)) });
+      if (again === null) return;
+    } else {
+      const ok = await pedirNumero({ title: 'Código del tutor', sub: 'Escribe el código para entrar.', ok: 'Entrar', check: send, extra: rememberRow });
+      if (ok === null) return;
+    }
+    await zonaTutor();
+  };
   const col = h('div', { class: 'centro-col zona-codigo' }, cat('saluda', 120));
   if (create && !mine) {
-    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Esta familia aún no tiene código del tutor. Lo crea el tutor desde su propia cuenta (en «¿Quién toca hoy?»).'));
+    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Esta familia aún no tiene código del tutor. Lo crea el tutor desde su propia cuenta: en «¿Quién toca hoy?», el botón pequeño con 👪 y su nombre.'));
   } else if (create) {
     col.append(h('h1', {}, 'Crea el código del tutor'),
-      h('p', {}, 'De 4 a 6 cifras, distinto del enlace de la familia. Con él se entra aquí desde tu cuenta o desde la tablet de un alumno. No se lo digas a ellos.'),
-      pin, again, rememberRow, button('Crear el código', enter));
+      h('p', {}, 'De 4 a 6 cifras, distinto del enlace de la familia. Con él se entra aquí desde tu cuenta o desde la tablet de un alumno.'),
+      button('Escribir el código', ask));
   } else {
-    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Deberes, informes y ajustes de la familia. Escribe el código del tutor.'), pin, rememberRow, button('Entrar', enter));
+    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Deberes, informes y ajustes de la familia. Hace falta el código del tutor.'), button('Escribir el código', ask));
   }
   show(screen(topBar('Zona del tutor', back), col));
-  autofocus(pin);
+  if (!create || mine) void ask();
 }
 
 let zoneTimer = 0;
@@ -255,24 +256,27 @@ async function familyTab(body: HTMLElement, all: Profile[]): Promise<void> {
   );
 
   // ── Código del tutor ──
-  const f = (ph: string) => h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: ph, style: 'max-width:240px' }) as HTMLInputElement;
-  const n1 = f('Código nuevo');
-  const n2 = f('Repítelo');
   const code = h('section', { class: 'tarjeta' },
     h('h2', {}, '🔑 Código del tutor'),
     h('p', {}, `Con él se entra aquí. ${longPermit() ? 'En este dispositivo no se pide durante 30 días.' : 'En esta tablet la zona se cierra sola a los 10 minutos o al salir.'} Al cambiarlo, se cierra en todos los dispositivos.`),
-    h('div', { class: 'chips', style: 'align-items:center' }, n1, n2, button('Cambiar el código', async () => {
-      if (!/^\d{4,6}$/.test(n1.value.trim())) return aviso('El código son de 4 a 6 cifras');
-      if (n1.value.trim() !== n2.value.trim()) return aviso('Los dos códigos no son iguales');
-      try {
-        const r = await api<{ token: string; expires: number }>('/familia/pin', { method: 'POST', body: JSON.stringify({ nuevo: n1.value.trim(), recordar: longPermit() }) });
-        setTutor(r.token, r.expires);
-        aviso('Código cambiado ✓');
-      } catch (e) {
-        sayError((await errorOf(Promise.reject(e))) ?? 'error');
-      }
-      n1.value = '';
-      n2.value = '';
+    h('div', { class: 'chips', style: 'align-items:center' }, button('Cambiar el código', async () => {
+      const first = await pedirNumero({ title: 'Código nuevo', sub: 'De 4 a 6 cifras.', ok: 'Seguir' });
+      if (first === null) return;
+      const again = await pedirNumero({
+        title: 'Repítelo', ok: 'Cambiar el código',
+        check: async (v) => {
+          if (v !== first) return 'No es igual. Vuelve a escribirlo.';
+          try {
+            const r = await api<{ token: string; expires: number }>('/familia/pin', { method: 'POST', body: JSON.stringify({ nuevo: v, recordar: longPermit() }) });
+            setTutor(r.token, r.expires);
+            return null;
+          } catch (e) {
+            const err = (await errorOf(Promise.reject(e))) ?? 'error';
+            return err === 'pin' ? 'Ese no es el código del tutor' : IA_ERRORS[err] ?? 'No ha ido bien';
+          }
+        },
+      });
+      if (again !== null) aviso('Código cambiado ✓');
     }, 'claro peque')),
     h('div', { class: 'chips', style: 'margin-top:10px' }, button('Cerrar la zona en este dispositivo', async () => {
       await api('/familia/tutor', { method: 'DELETE' }).catch(() => undefined);
