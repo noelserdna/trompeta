@@ -11,7 +11,7 @@ import { clefLabel, clefNow, isEuph, transposition, type Clef } from '../music/i
 import { api } from '../api';
 import { store } from '../store';
 import { sonido } from './sonido';
-import { dragScroll, panel } from './familia';
+import { dragScroll } from './familia';
 
 const PC = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const SOUND_NAMES: Record<string, string> = { fichero: 'altavoz 1', playback: 'altavoz 2', auto: 'altavoz 3', ambient: 'altavoz 4' };
@@ -19,7 +19,7 @@ const pcName = (m: number) => PC[((m % 12) + 12) % 12];
 
 const result: Record<string, unknown> = { kind: 'ajustar' };
 
-export function ajustar(): void {
+export function ajustar(back: () => void): void {
   const p = store.profile!;
   const body = h('div', { class: 'mayores ajustar', style: 'flex:1;min-height:0;padding:4px' });
   dragScroll(body);
@@ -27,7 +27,7 @@ export function ajustar(): void {
     stopListening();
     void api('/diag', { method: 'POST', body: JSON.stringify({ ...result, nick: p.nick, clef: clefNow(), sound: soundMode(), ua: navigator.userAgent }) }).catch(() => undefined);
   };
-  show(screen(topBar(`Ajustar el iPad · ${p.nick}`, () => void panel()), body), leave);
+  show(screen(topBar(`Ajustar el iPad · ${p.nick}`, back), body), leave);
 
   const ok = (el: HTMLElement, done: boolean, text: string) => {
     el.className = done ? 'estado-ajuste hecho' : 'estado-ajuste';
@@ -60,7 +60,7 @@ export function ajustar(): void {
   const soundStatus = h('p');
   ok(soundStatus, soundChosen(), soundChosen() ? `Elegido el ${SOUND_NAMES[soundMode()]}.` : 'Todavía sin elegir.');
   const s1 = step(1, 'Sonido', 'Elige el altavoz con el que se oyen las notas del gato. Se guarda en este iPad.',
-    soundStatus, button('🔊 Probar los altavoces', () => sonido(() => ajustar()), 'claro peque'));
+    soundStatus, button('🔊 Probar los altavoces', () => sonido(() => ajustar(back)), 'claro peque'));
 
   // 2 · Micrófono
   const micStatus = h('p');
@@ -89,8 +89,8 @@ export function ajustar(): void {
       stopListening();
       result.clef = to;
       if (to === clefNow()) return ok(clefStatus, true, `Se queda en ${clefLabel()}. Ya estaba bien.`);
-      const done = await store.changeClef(to).then(() => true, () => false);
-      ok(clefStatus, done, done ? `Guardado: ${clefLabel()}. Las notas se llamarán como en sus partituras.` : 'Hace falta conexión para guardarlo.');
+      const r = await store.changeClef(to).then(() => 'ok', (e: { status?: number }) => (e?.status === 403 ? 'tutor' : 'red'));
+      ok(clefStatus, r === 'ok', r === 'ok' ? `Guardado: ${clefLabel()}. Las notas se llamarán como en sus partituras.` : r === 'tutor' ? 'Esto lo cambia el tutor: pídeselo, o ábrelo antes en la Zona del tutor.' : 'Hace falta conexión para guardarlo.');
     };
     const whichClef = () => {
       ask.replaceChildren(h('p', { style: 'width:100%' }, '¿Qué clave lleva su partitura al principio de cada línea?'),
@@ -146,5 +146,5 @@ export function ajustar(): void {
   const s5 = step(5, 'Afinación', 'Casi todas las bandas afinan en La = 440. Cámbialo solo si su profesor afina en 442.', tuneBtn);
 
   body.append(h('div', { class: 'enunciado', style: 'margin-bottom:12px' }, cat('senala', 90), h('div', {}, 'Cinco pasos, unos dos minutos', h('small', {}, 'Mejor con el instrumento en la mano. Todo se guarda solo.'))),
-    s1, s2, s3, s4, s5, h('div', { class: 'chips', style: 'margin:8px 0 24px' }, button('Listo', () => void panel())));
+    s1, s2, s3, s4, s5, h('div', { class: 'chips', style: 'margin:8px 0 24px' }, button('Listo', back)));
 }

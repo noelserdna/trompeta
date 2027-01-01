@@ -1,12 +1,12 @@
-// Zona de mayores: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes
-// que manda Daniel, se ve qué celebrar y qué practicar juntos, y se corrige la hoja escrita.
-import { musicOn, setMusic } from '../audio/musica';
+// Zona del tutor: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes que
+// manda el profesor, se ve qué celebrar y qué practicar juntos, y se lleva la familia: enlace, cuentas
+// y código. Se entra con el código del tutor, desde su cuenta o desde la tablet del alumno.
 import { h, tap } from '../ui/dom';
-import { aviso, button, screen, show, topBar } from '../ui/common';
+import { aviso, button, cat, screen, show, topBar } from '../ui/common';
 import { currentRefuerzo } from '../analisis/refuerzo';
-import { cachedIa, iaChoice, IA_ERRORS, loadIa, maybeQueue, putKey, removeKey, setActive, setPin, type IaStatus } from '../analisis/ia';
-import { store } from '../store';
-import { familyCode } from '../api';
+import { cachedIa, iaChoice, IA_ERRORS, loadIa, maybeQueue, putKey, removeKey, setActive, type IaStatus } from '../analisis/ia';
+import { isTutorAccount, store, type Profile } from '../store';
+import { api, clearTutor, familyCode, isTutor, replaceFamilyCode, setTutor, tutorExpires } from '../api';
 import { SKILLS, itemKey, LEVELS } from '../music/curriculum';
 import { dayOf, getItem, mastered, currentLevel, type State } from '../state';
 import { cachedHomework, loadHomework, saveHomework, type Homework } from '../homework';
@@ -14,7 +14,8 @@ import { loadPieces } from '../pieces';
 import { renderScore } from '../ui/staff';
 import { fullName, nameOf, teacherLabel, valvesTag } from '../games/words';
 import { displayName, midi, noteId, parseNote } from '../music/notes';
-import { clefLabel, clefNow, concertNames, isEuph, teacher, theHorn, type Clef } from '../music/instrumento';
+import { clefLabel, clefNow, concertNames, isEuph, teacher, theHorn, type Clef, type Instrument } from '../music/instrumento';
+import { family, HOME_FAMILY, loadFamily, setFamily, type FamilyInfo } from '../familia-info';
 
 const CLEF_HELP: Record<Clef, string> = {
   fa: 'Se escribe la nota que suena: sin pistones es Si♭ o Fa.',
@@ -22,34 +23,265 @@ const CLEF_HELP: Record<Clef, string> = {
   sol: 'Se lee como la trompeta, en clave de sol.',
 };
 import { a4, setA4 } from '../audio/listen';
-import { setVoice, voiceOn } from '../speech';
 import { inicio } from './inicio';
-import { ajustar } from './ajustar';
 import { perfiles } from './perfiles';
-import { crearClave, quitarClave, setSkipped, skipped } from '../pin';
+import { setSkipped, skipped } from '../pin';
 
 const CHROMATIC_UP = 'Do4 Do#4 Re4 Re#4 Mi4 Fa4 Fa#4 Sol4 Sol#4 La4 La#4 Si4 Do5'.split(' ');
 const CHROMATIC_DOWN = 'Sib4 Lab4 Solb4 Mib4 Reb4'.split(' ');
 const LOW = 'Si3 Sib3 La3 Lab3 Sol3 Fa#3'.split(' ');
 
+/** La cuenta de este dispositivo (la elegida en «¿Quién toca hoy?»), aunque el tutor esté mirando otra. */
+const homeProfile = (): Profile | undefined => store.cachedProfiles().find((p) => p.id === store.lastProfileId());
+/** En su propio dispositivo el permiso dura un mes; en la tablet del alumno, unos minutos. */
+const longPermit = () => tutorExpires() - Date.now() > 3600_000;
+
+async function errorOf(p: Promise<unknown>): Promise<string | null> {
+  try {
+    await p;
+    return null;
+  } catch (e) {
+    const st = (e as { status?: number }).status;
+    if (!st) return 'sin_conexion';
+    try {
+      return (JSON.parse((e as Error).message.replace(/^API \d+: /, '')) as { error?: string }).error ?? 'error';
+    } catch {
+      return 'error';
+    }
+  }
+}
+const sayError = (err: string) => aviso(err === 'pin' ? 'Ese no es el código del tutor' : IA_ERRORS[err] ?? `No ha ido bien (${err})`);
+
 /**
- * Puerta sencilla: una multiplicación. Suficiente para que una niña pequeña no entre sin querer.
- * (Antes era mantener pulsado, pero en Safari el toque largo sobre un botón que desaparece dejaba
- * la pantalla siguiente sin responder al arrastre.)
+ * Entrada a la Zona del tutor: con permiso, directa; si no, pide el código (o lo crea la primera vez,
+ * solo desde la cuenta del tutor). `back` es adónde volver sin entrar.
  */
-export function familia(): void {
-  const a = 6 + Math.floor(Math.random() * 4);
-  const b = 6 + Math.floor(Math.random() * 4);
-  const right = a * b;
-  const options = [...new Set([right, right + a, right - b, right + 10, right - 7])].sort(() => Math.random() - 0.5).slice(0, 4);
-  if (!options.includes(right)) options[0] = right;
-  options.sort((x, y) => x - y);
-  const msg = h('p', {}, 'Deberes de la semana, resumen y ajustes.');
-  const row = h('div', { class: 'opciones' }, ...options.map((n) => button(String(n), () => {
-    if (n === right) void panel();
-    else familia();
-  }, 'claro')));
-  show(screen(topBar('Zona de mayores', () => void inicio()), h('div', { class: 'centro-col' }, h('h1', {}, 'Solo para mayores'), msg, h('h2', { style: 'font-size:34px' }, `¿Cuánto es ${a} × ${b}?`), row)));
+export async function familia(back: () => void = () => void inicio()): Promise<void> {
+  if (isTutor()) return zonaTutor();
+  const fam = family() ?? (await loadFamily());
+  const home = homeProfile();
+  const mine = isTutorAccount(home);
+  const field = (ph: string) => h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: ph, style: 'max-width:320px' }) as HTMLInputElement;
+  const pin = field('Código del tutor');
+  const again = field('Repítelo');
+  const remember = h('input', { type: 'checkbox', checked: mine }) as HTMLInputElement;
+  const rememberRow = h('label', { class: 'recordar' }, remember, ' Este dispositivo es mío: no pedir el código en 30 días');
+  const create = !fam?.tieneCodigo;
+  const enter = async () => {
+    const v = pin.value.trim();
+    if (!/^\d{4,6}$/.test(v)) return aviso('El código son de 4 a 6 cifras');
+    if (create && v !== again.value.trim()) return aviso('Los dos códigos no son iguales');
+    try {
+      const r = await api<{ token: string; expires: number }>(create ? '/familia/pin' : '/familia/tutor', { method: 'POST', body: JSON.stringify(create ? { nuevo: v, recordar: remember.checked } : { pin: v, recordar: remember.checked }) });
+      setTutor(r.token, r.expires);
+      if (fam) setFamily({ ...fam, tieneCodigo: true });
+      void loadFamily();
+      await zonaTutor();
+    } catch (e) {
+      const st = (e as { status?: number }).status;
+      pin.value = '';
+      again.value = '';
+      if (st === 409) {
+        if (fam) setFamily({ ...fam, tieneCodigo: false });
+        return void familia(back);
+      }
+      aviso(st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un minuto.' : 'Hace falta conexión');
+    }
+  };
+  pin.addEventListener('keydown', (e) => e.key === 'Enter' && void enter());
+  again.addEventListener('keydown', (e) => e.key === 'Enter' && void enter());
+  const col = h('div', { class: 'centro-col zona-codigo' }, cat('saluda', 120));
+  if (create && !mine) {
+    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Esta familia aún no tiene código del tutor. Lo crea el tutor desde su propia cuenta (en «¿Quién toca hoy?»).'));
+  } else if (create) {
+    col.append(h('h1', {}, 'Crea el código del tutor'),
+      h('p', {}, 'De 4 a 6 cifras, distinto del enlace de la familia. Con él se entra aquí desde tu cuenta o desde la tablet de un alumno. No se lo digas a ellos.'),
+      pin, again, rememberRow, button('Crear el código', enter));
+  } else {
+    col.append(h('h1', {}, 'Zona del tutor'), h('p', {}, 'Deberes, informes y ajustes de la familia. Escribe el código del tutor.'), pin, rememberRow, button('Entrar', enter));
+  }
+  show(screen(topBar('Zona del tutor', back), col));
+  setTimeout(() => pin.isConnected && pin.focus(), 250);
+}
+
+let zoneTimer = 0;
+
+/** Sale de la zona: en la tablet de un alumno se cierra el permiso y vuelve su cuenta. */
+async function leaveZone(): Promise<void> {
+  clearTimeout(zoneTimer);
+  const home = homeProfile();
+  if (!longPermit() && isTutor()) {
+    void api('/familia/tutor', { method: 'DELETE' }).catch(() => undefined);
+    clearTutor();
+  }
+  if (!home || isTutorAccount(home)) {
+    store.leave();
+    return perfiles();
+  }
+  if (store.profile?.id !== home.id) await store.select(home);
+  return inicio();
+}
+
+/**
+ * La zona, con una pestaña por alumno y otra para la familia. `tab` es el id del alumno o «familia».
+ * Sin permiso (caducado), vuelve a pedir el código.
+ */
+export async function zonaTutor(tab?: string): Promise<void> {
+  if (!isTutor()) return familia(() => void leaveZone());
+  const all = await store.profiles().catch(() => store.cachedProfiles());
+  const kids = all.filter((p) => !isTutorAccount(p));
+  const home = all.find((p) => p.id === store.lastProfileId());
+  const current = tab ?? (store.profile && !isTutorAccount(store.profile) ? store.profile.id : home && !isTutorAccount(home) ? home.id : kids[0]?.id) ?? 'familia';
+  const sel = current === 'familia' || !kids.some((k) => k.id === current) ? 'familia' : current;
+  const tabs = h('div', { class: 'pestanas-tutor', role: 'tablist' },
+    ...kids.map((k) => tabButton(k.nick, k.id === sel, () => void zonaTutor(k.id))),
+    tabButton('👪 Familia', sel === 'familia', () => void zonaTutor('familia')));
+  const body = h('div', { class: 'mayores', style: 'flex:1;min-height:0;padding:4px' });
+  dragScroll(body);
+  const mine = !home || isTutorAccount(home);
+  show(screen(topBar(mine ? 'Zona del tutor' : 'Zona del tutor · sale sola en 10 min', () => void leaveZone(),
+    mine ? button('Salir', () => void leaveZone(), 'fantasma peque') : button('Cerrar', () => void leaveZone(), 'fantasma peque')), tabs, body));
+  // En la tablet del alumno, la zona se cierra sola cuando caduca el permiso.
+  clearTimeout(zoneTimer);
+  const left = tutorExpires() - Date.now();
+  if (left > 0 && left < 3600_000) {
+    zoneTimer = window.setTimeout(() => {
+      if (!body.isConnected) return;
+      aviso('La Zona del tutor se ha cerrado sola');
+      void leaveZone();
+    }, left);
+  }
+  if (sel === 'familia') {
+    if (store.profile && !isTutorAccount(store.profile) && home && isTutorAccount(home)) await store.select(home);
+    return familyTab(body, all);
+  }
+  const kid = kids.find((k) => k.id === sel)!;
+  if (store.profile?.id !== kid.id) await store.peek(kid);
+  else await store.pull();
+  if (!body.isConnected) return;
+  return childPanel(body);
+}
+
+function tabButton(label: string, on: boolean, fn: () => void): HTMLElement {
+  const b = h('button', { class: `pestana-tutor${on ? ' sel' : ''}`, role: 'tab', 'aria-selected': String(on) }, label);
+  tap(b, fn);
+  return b;
+}
+
+/** Vuelve a pintar la pestaña del alumno que se está mirando. */
+export const panel = (): Promise<void> => zonaTutor(store.profile?.id);
+
+// ───────── Pestaña de la familia ─────────
+
+const AVATARS = ['luna', 'turquesa', 'rosa', 'lila', 'naranja', 'verde'];
+
+async function familyTab(body: HTMLElement, all: Profile[]): Promise<void> {
+  const fam: FamilyInfo | null = (await loadFamily()) ?? family();
+  if (!body.isConnected) return;
+  const home = fam?.id === HOME_FAMILY;
+  const link = `${location.origin}/#k=${familyCode()}`;
+  const input = (ph: string, value = '', max = 40) => h('input', { class: 'campo', style: 'width:100%;text-align:left;font-size:20px', placeholder: ph, value, maxlength: String(max) }) as HTMLInputElement;
+
+  // ── Enlace ──
+  const share = h('section', { class: 'tarjeta' },
+    h('h2', {}, '🔗 Enlace de la familia'),
+    h('p', {}, 'Con este enlace, cada alumno (o cada hijo) abre la app en su tablet y elige o crea su cuenta. Compártelo solo con ellos: quien lo tenga puede entrar en la familia.'),
+    h('pre', { class: 'enlace-familia' }, link),
+    h('div', { class: 'chips', style: 'align-items:center' },
+      button('Copiar el enlace', async () => {
+        await navigator.clipboard.writeText(link).then(() => aviso('Enlace copiado ✓'), () => aviso('No se ha podido copiar'));
+      }, 'peque'),
+      button('Cambiar el enlace', async () => {
+        if (!confirm('¿Hacer un enlace nuevo? El de ahora dejará de valer y habrá que abrir el nuevo una vez en cada tablet.')) return;
+        try {
+          const r = await api<{ codigo: string }>('/familia/codigo', { method: 'POST' });
+          replaceFamilyCode(r.codigo);
+          aviso('Enlace nuevo listo ✓');
+        } catch (e) {
+          sayError((await errorOf(Promise.reject(e))) ?? 'error');
+        }
+        void zonaTutor('familia');
+      }, 'fantasma peque'),
+    ),
+    h('p', { style: 'opacity:.8;margin-top:10px' }, 'Consejo: en el iPad, activa Acceso Guiado (Ajustes → Accesibilidad) para que no se salga de la app sin querer.'),
+  );
+
+  // ── Cuentas ──
+  const nick = input('Nombre del alumno', '', 20);
+  let inst: Instrument = 'trompeta';
+  const instBtn = button('Trompeta', () => {
+    inst = inst === 'trompeta' ? 'bombardino' : 'trompeta';
+    instBtn.textContent = inst === 'trompeta' ? 'Trompeta' : 'Bombardino';
+  }, 'claro peque');
+  const create = async (role: 'alumno' | 'tutor') => {
+    const n = nick.value.trim();
+    if (!n) return aviso('Escribe el nombre');
+    const err = await errorOf(store.createProfile(n, AVATARS[all.length % AVATARS.length], inst, inst === 'bombardino' ? 'fa' : 'sol', 'negro', role));
+    if (err) return sayError(err);
+    aviso(role === 'tutor' ? `Cuenta de tutor de ${n} creada ✓` : `Cuenta de ${n} creada ✓`);
+    void zonaTutor('familia');
+  };
+  const kids = all.filter((p) => !isTutorAccount(p));
+  const tutors = all.filter(isTutorAccount);
+  const accounts = h('section', { class: 'tarjeta' },
+    h('h2', {}, '👥 Cuentas'),
+    h('p', {}, kids.length ? `Alumnos: ${kids.map((k) => k.nick).join(', ')}.` : 'Aún no hay ningún alumno.', ' ', tutors.length ? `Tutores: ${tutors.map((k) => k.nick).join(', ')}.` : ''),
+    h('p', {}, 'Crear una cuenta de alumno desde aquí (cada uno puede ponerse luego su clave y elegir su gato):'),
+    nick,
+    h('div', { class: 'chips', style: 'align-items:center;margin-top:10px' }, 'Toca: ', instBtn,
+      button('Crear cuenta de alumno', () => create('alumno'), 'peque'),
+      button('Crear cuenta de tutor', () => create('tutor'), 'fantasma peque')),
+    h('div', { class: 'chips', style: 'align-items:center;margin-top:14px' },
+      button(fam?.altaLibre === false ? 'Los alumnos se crean la cuenta con el enlace: no' : 'Los alumnos se crean la cuenta con el enlace: sí', async () => {
+        const err = await errorOf(api('/familia', { method: 'PUT', body: JSON.stringify({ altaLibre: fam?.altaLibre === false }) }));
+        if (err) sayError(err);
+        void zonaTutor('familia');
+      }, 'claro peque')),
+  );
+
+  // ── Datos de la familia ──
+  const name = input('Nombre de la familia o del grupo', fam?.nombre ?? '');
+  const prof = input('Nombre del profesor (aparece en los textos: «lo que manda …»)', fam?.profesor ?? '');
+  const data = h('section', { class: 'tarjeta' },
+    h('h2', {}, '🏠 La familia'),
+    name,
+    home ? null : h('div', { style: 'margin-top:10px' }, prof),
+    h('div', { class: 'chips', style: 'margin-top:10px' }, button('Guardar', async () => {
+      const err = await errorOf(api('/familia', { method: 'PUT', body: JSON.stringify({ nombre: name.value, ...(home ? {} : { profesor: prof.value }) }) }));
+      if (err) return sayError(err);
+      await loadFamily();
+      aviso('Guardado ✓');
+    }, 'claro peque')),
+  );
+
+  // ── Código del tutor ──
+  const f = (ph: string) => h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: ph, style: 'max-width:240px' }) as HTMLInputElement;
+  const n1 = f('Código nuevo');
+  const n2 = f('Repítelo');
+  const code = h('section', { class: 'tarjeta' },
+    h('h2', {}, '🔑 Código del tutor'),
+    h('p', {}, `Con él se entra aquí. ${longPermit() ? 'En este dispositivo no se pide durante 30 días.' : 'En esta tablet la zona se cierra sola a los 10 minutos o al salir.'} Al cambiarlo, se cierra en todos los dispositivos.`),
+    h('div', { class: 'chips', style: 'align-items:center' }, n1, n2, button('Cambiar el código', async () => {
+      if (!/^\d{4,6}$/.test(n1.value.trim())) return aviso('El código son de 4 a 6 cifras');
+      if (n1.value.trim() !== n2.value.trim()) return aviso('Los dos códigos no son iguales');
+      try {
+        const r = await api<{ token: string; expires: number }>('/familia/pin', { method: 'POST', body: JSON.stringify({ nuevo: n1.value.trim(), recordar: longPermit() }) });
+        setTutor(r.token, r.expires);
+        aviso('Código cambiado ✓');
+      } catch (e) {
+        sayError((await errorOf(Promise.reject(e))) ?? 'error');
+      }
+      n1.value = '';
+      n2.value = '';
+    }, 'claro peque')),
+    h('div', { class: 'chips', style: 'margin-top:10px' }, button('Cerrar la zona en este dispositivo', async () => {
+      await api('/familia/tutor', { method: 'DELETE' }).catch(() => undefined);
+      clearTutor();
+      void leaveZone();
+    }, 'fantasma peque')),
+  );
+
+  body.replaceChildren(share, accounts, data, code);
 }
 
 /**
@@ -115,15 +347,12 @@ function summary(st: State) {
 
 const SKILL_WORD: Record<string, string> = { leer: 'leerla', pistones: 'sus pistones', colocar: 'escribirla' };
 
-export async function panel(): Promise<void> {
+/** La pestaña de un alumno: su semana, deberes, informe, IA y lo que solo cambia el tutor. */
+async function childPanel(body: HTMLElement): Promise<void> {
   const p = store.profile!;
-  await store.pull();
   const st = store.state;
   const sum = summary(st);
   const known = st.introduced;
-  const body = h('div', { class: 'mayores', style: 'flex:1;min-height:0;padding:4px' });
-  dragScroll(body);
-  show(screen(topBar(`Zona de mayores · ${p.nick}`, () => void inicio()), body));
 
   // ── Esta semana ──
   const twoToPractise = [...new Set(sum.practise.map(([k]) => k.split('|')[0]))].slice(0, 2);
@@ -197,7 +426,8 @@ export async function panel(): Promise<void> {
     h('p', { style: 'margin-top:10px' }, 'Velocidad (negras por minuto): ', tempo),
     h('div', { class: 'chips', style: 'margin-top:14px;align-items:center' },
       button('Guardar deberes', async () => {
-        await saveHomework(p.id, collect()).then(() => aviso('Deberes guardados ✓'), () => aviso('Sin conexión: guardados solo en este dispositivo'));
+        const err = await errorOf(saveHomework(p.id, collect()));
+        aviso(!err ? 'Deberes guardados ✓' : err === 'sin_conexion' ? 'Sin conexión: guardados solo en este dispositivo' : IA_ERRORS[err] ?? 'No se han podido guardar');
       }, 'peque'),
       button('Quitar deberes', async () => {
         const ok = await saveHomework(p.id, null).then(() => true, () => false);
@@ -238,28 +468,24 @@ export async function panel(): Promise<void> {
   // ── Para Daniel ──
   const reportText = report(st, p.nick);
   const forTeacher = h('section', { class: 'tarjeta' },
-    h('h2', {}, isEuph() ? 'Informe para el profesor' : 'Informe para Daniel'),
+    h('h2', {}, `Informe para ${teacher().startsWith('su ') ? 'el profesor' : teacher()}`),
     h('pre', { style: 'white-space:pre-wrap;font:inherit;font-size:17px;background:var(--crema-2);padding:14px;border-radius:14px;margin:0 0 12px' }, reportText),
     h('div', { class: 'chips', style: 'align-items:center' }, button('Copiar', async () => {
       await navigator.clipboard.writeText(reportText).then(() => aviso('Informe copiado ✓'), () => aviso('No se ha podido copiar'));
     }, 'claro peque')),
   );
 
-  // ── Ajustes ──
-  const link = `${location.origin}/#k=${familyCode()}`;
+  // ── Instrumento, clave de lectura, afinación y borrar la cuenta ──
+  const inst: Instrument = p.instrument ?? 'trompeta';
   const settings = h('section', { class: 'tarjeta' },
-    h('h2', {}, 'Ajustes'),
+    h('h2', {}, `🎺 Instrumento y cuenta de ${p.nick}`),
     h('div', { class: 'chips', style: 'align-items:center' },
-      button(voiceOn() ? 'Voz del gato: sí' : 'Voz del gato: no', () => {
-        setVoice(!voiceOn());
-        void panel();
-      }, 'claro peque'),
-      button(musicOn() ? 'Música en «Mi gato»: sí' : 'Música en «Mi gato»: no', () => {
-        setMusic(!musicOn());
-        void panel();
-      }, 'claro peque'),
-      button(`Afinación: La = ${a4()}`, () => {
-        setA4(a4() === 440 ? 442 : 440);
+      button(`Toca: ${inst === 'bombardino' ? 'bombardino' : 'trompeta'}`, async () => {
+        const to: Instrument = inst === 'bombardino' ? 'trompeta' : 'bombardino';
+        if (!confirm(`¿Cambiar a ${to}? Las notas y los pistones se leerán como en ${to === 'bombardino' ? 'el bombardino (clave de fa)' : 'la trompeta (clave de sol)'}. Leer y escribir las notas empezará de nuevo; las monedas se conservan.`)) return;
+        const err = await errorOf(store.update({ instrument: to, clef: to === 'bombardino' ? 'fa' : 'sol' }).then(() => store.emit('clef', { clef: to === 'bombardino' ? 'fa' : 'sol' })));
+        if (err) sayError(err);
+        else aviso(`Ahora toca ${to} ✓`);
         void panel();
       }, 'claro peque'),
       isEuph()
@@ -267,25 +493,31 @@ export async function panel(): Promise<void> {
             // Va pasando por las tres: clave de fa → clave de fa en Si♭ → clave de sol → …
             const to: Clef = clefNow() === 'fa' ? 'faSib' : clefNow() === 'faSib' ? 'sol' : 'fa';
             if (!confirm(`¿Cambiar a ${clefLabel(to)}? ${CLEF_HELP[to]} Leer y escribir las notas empezará de nuevo. Los pistones y las monedas se conservan.`)) return;
-            const ok = await store.changeClef(to).then(() => true, () => false);
+            const err = await errorOf(store.changeClef(to));
             await panel();
-            aviso(ok ? `Ahora lee en ${clefLabel(to)} ✓` : 'Hace falta conexión para cambiar la clave');
+            if (err) sayError(err);
+            else aviso(`Ahora lee en ${clefLabel(to)} ✓`);
           }, 'claro peque')
         : null,
-      button('🛠️ Ajustar el iPad', () => ajustar(), 'peque'),
+      button(`Afinación en este dispositivo: La = ${a4()}`, () => {
+        setA4(a4() === 440 ? 442 : 440);
+        void panel();
+      }, 'claro peque'),
     ),
-    h('p', { style: 'margin-top:12px' }, 'Para usar la app en otro dispositivo, abre allí este enlace una vez (lleva el código de familia; no lo compartas fuera de casa):'),
-    h('pre', { style: 'white-space:pre-wrap;word-break:break-all;font-size:15px;background:var(--crema-2);padding:12px;border-radius:12px;margin:8px 0' }, link),
-    h('p', {}, 'Consejo: en el iPad, activa Acceso Guiado (Ajustes → Accesibilidad) para que no se salga de la app sin querer.'),
-    h('div', { class: 'chips', style: 'margin-top:16px' }, button(`Borrar el perfil de ${p.nick}`, async () => {
-      if (!confirm(`¿Borrar el perfil de ${p.nick} y todo su progreso? No se puede deshacer.`)) return;
-      await store.deleteProfile(p.id).catch(() => undefined);
-      store.leave();
-      void perfiles();
-    }, 'fantasma peque')),
+    h('div', { class: 'chips', style: 'margin-top:16px' }, button(`Borrar la cuenta de ${p.nick}`, async () => {
+      if (!confirm(`¿Borrar la cuenta de ${p.nick} y todo su progreso? No se puede deshacer.`)) return;
+      const err = await errorOf(store.deleteProfile(p.id));
+      if (err) return sayError(err);
+      aviso(`Cuenta de ${p.nick} borrada`);
+      if (store.lastProfileId() === p.id || !store.lastProfileId()) {
+        store.leave();
+        return leaveZone();
+      }
+      const home = homeProfile();
+      if (home) await store.select(home);
+      void zonaTutor('familia');
+    }, 'fantasma peque borrar')),
   );
-  settings.querySelector<HTMLElement>('.btn.fantasma')!.style.color = '#b23b25';
-  settings.querySelector<HTMLElement>('.btn.fantasma')!.style.background = '#f6ddd2';
 
   const iaBox = h('section', { class: 'tarjeta' });
   const paintIa = (s: IaStatus | null) => iaBox.replaceChildren(...iaSection(p.id, s, () => void loadIa(p.id).then(paintIa)));
@@ -297,22 +529,22 @@ export async function panel(): Promise<void> {
     const cur = store.profile!;
     lock.replaceChildren(h('h2', {}, `🔒 Clave secreta de ${cur.nick}`),
       h('p', {}, cur.pin
-        ? 'Tiene clave: se pide al elegir la cuenta, al volver a la app tras 5 minutos fuera y tras 15 minutos sin tocarla (nunca a mitad de una lección). Si se olvida, se quita con el PIN de mayores.'
-        : 'Sin clave: cualquiera puede entrar en esta cuenta. Con una clave de cuatro dibujos, nadie más entra sin saberla.'),
-      h('div', { class: 'chips', style: 'align-items:center' },
-        button(cur.pin ? 'Cambiar la clave' : 'Poner clave', async () => {
-          await crearClave(cur);
+        ? 'Tiene clave: se pide al elegir la cuenta, al volver a la app tras 5 minutos fuera y tras 15 minutos sin tocarla (nunca a mitad de una lección). La pone y la cambia el alumno en «Mis ajustes»; si se le olvida, aquí se quita.'
+        : 'Sin clave: cualquiera con el enlace puede entrar en esta cuenta. El alumno se la pone en «Mis ajustes» (⚙️), con cuatro dibujos.'),
+      cur.pin ? h('div', { class: 'chips', style: 'align-items:center' },
+        button('Quitar la clave', async () => {
+          if (!confirm(`¿Quitar la clave de ${cur.nick}? Podrá ponerse otra en «Mis ajustes».`)) return;
+          const err = await errorOf(api(`/profiles/${cur.id}/pin`, { method: 'DELETE', body: '{}' }));
+          if (err) return sayError(err);
+          store.setPinLocal(cur.id, null);
+          aviso('Clave quitada');
           paintLock();
-        }, 'claro peque'),
-        cur.pin ? button('Quitar la clave', async () => {
-          await quitarClave(cur);
-          paintLock();
-        }, 'fantasma peque') : null,
-        cur.pin ? button(skipped(cur.id) ? 'En este dispositivo: no se pide' : 'En este dispositivo: se pide', () => {
+        }, 'fantasma peque'),
+        button(skipped(cur.id) ? 'En este dispositivo: no se pide' : 'En este dispositivo: se pide', () => {
           setSkipped(cur.id, !skipped(cur.id));
           paintLock();
-        }, 'claro peque') : null,
-      ));
+        }, 'claro peque'),
+      ) : '');
   };
   paintLock();
 
@@ -325,19 +557,14 @@ function iaSection(profile: string, s: IaStatus | null, reload: () => void): Nod
   if (!s) return [...out, h('p', {}, 'Hace falta conexión para ver estos ajustes.')];
   out.push(h('p', {}, 'Sin IA, el gato ya pone un refuerzo cuando ve dos notas que se cruzan. Con la IA activa, Claude (de Anthropic) elige el más útil entre los que detecta la app, lo explica aquí y propone lecciones nuevas. Solo se le envían las notas y cómo le van: ni el nombre, ni los deberes escritos, ni fechas. Cada análisis cuesta unos céntimos en la cuenta de Anthropic de esa clave.'));
   if (!s.cifrado) return [...out, h('p', {}, 'Falta preparar el cifrado en el servidor; mientras tanto no se puede guardar ninguna clave.')];
-  const pinField = h('input', { class: 'campo-ia', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: s.pin ? 'PIN de mayores' : 'Nuevo PIN (4–6 cifras)', style: 'max-width:240px' }) as HTMLInputElement;
   const say = (err: string | null, ok: string) => {
     aviso(err ? IA_ERRORS[err] ?? `No ha ido bien (${err})` : ok);
     if (!err) reload();
   };
-  const pin = () => pinField.value.trim();
-  if (!s.pin) {
-    out.push(h('p', {}, 'Para cambiar estos ajustes hace falta un PIN de mayores, distinto del código de familia. Créalo una vez:'), h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'PIN nuevo:'), pinField, button('Crear PIN', async () => say(await setPin(pin()), 'PIN creado ✓'), 'claro peque')));
-    return out;
-  }
-  const rows: Node[] = [h('div', { class: 'chips', style: 'align-items:center' }, h('span', { class: 'etiqueta-ia' }, 'PIN de mayores (para cambiar algo):'), pinField)];
+  const pin = () => ''; // con el permiso del tutor no hace falta volver a escribir el código
+  const rows: Node[] = [];
   if (s.clave) {
-    rows.push(h('p', {}, s.clave.familia ? `Usa la clave de la familia (guardada en el servidor) · termina en …${s.clave.ultimos4}` : `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
+    rows.push(h('p', {}, s.clave.familia ? `Usa la clave de Anthropic de la familia (guardada en el servidor) · termina en …${s.clave.ultimos4}` : `Clave puesta · termina en …${s.clave.ultimos4} · ✓ funciona`),
       h('div', { class: 'chips', style: 'align-items:center' },
         button(s.activa ? 'IA en esta cuenta: sí' : 'IA en esta cuenta: no', async () => say(await setActive(profile, pin(), !s.activa), s.activa ? 'IA desactivada' : 'IA activada ✓'), 'claro peque'),
         s.clave.familia ? null : button('Quitar la clave', async () => {

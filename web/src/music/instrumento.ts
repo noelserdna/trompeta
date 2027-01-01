@@ -1,4 +1,5 @@
 // Qué instrumento toca la cuenta que ha entrado y en qué clave lee.
+import { family, HOME_FAMILY } from '../familia-info';
 //
 // Las notas se guardan siempre «como para trompeta en Si♭» (Sol4 = sin pistones), porque el
 // bombardino lleva los mismos pistones para la misma nota escrita en clave de sol. Así el mapa, el
@@ -34,7 +35,16 @@ export const transposition = (): number => (isEuph() ? 14 : 2);
 
 /** «la trompeta» / «el bombardino». */
 export const theHorn = (): string => (isEuph() ? 'el bombardino' : 'la trompeta');
-/** Daniel es el profesor de trompeta; el de bombardino puede ser otra persona. */
-export const teacher = (): string => (isEuph() ? 'su profesor' : 'Daniel');
+/**
+ * Quién le da clase. En la familia original, Daniel es el profesor de trompeta (el de bombardino es
+ * otra persona); en las demás, el que haya puesto el tutor.
+ */
+export const teacher = (): string => {
+  const f = family();
+  if (!f || f.id === HOME_FAMILY) return isEuph() ? 'su profesor' : 'Daniel';
+  return f.profesor || 'su profesor';
+};
+/** «de Daniel» o «del profesor». */
+export const ofTeacher = (): string => (teacher().startsWith('su ') ? 'del profesor' : `de ${teacher()}`);
 /** Elige el texto según el instrumento, cuando cambia algo más que el nombre. */
 export const byHorn = <T>(trumpet: T, euph: T): T => (isEuph() ? euph : trumpet);

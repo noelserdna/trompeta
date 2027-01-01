@@ -3,7 +3,7 @@
 // propio dispositivo, así que funciona también sin conexión.
 import { h, tap } from './ui/dom';
 import { aviso, button, catSrc } from './ui/common';
-import { api } from './api';
+import { api, isTutor } from './api';
 import { store, type Profile } from './store';
 import { say } from './speech';
 
@@ -117,7 +117,7 @@ function keypad(opts: { nick: string; fur?: Profile['fur']; title: string; sub?:
 
 /**
  * Pide la clave de la cuenta. `exit` es el texto del botón de salir («Volver», «No soy yo»).
- * Si se le olvidó, un mayor puede quitarla con el PIN de mayores (hace falta conexión).
+ * Si se le olvidó, el tutor puede quitarla con su código (hace falta conexión).
  */
 export async function pedirClave(p: Profile, exit = 'Volver'): Promise<boolean> {
   say(`Hola, ${p.nick}. Pon tu clave secreta.`);
@@ -146,13 +146,23 @@ export async function pedirClave(p: Profile, exit = 'Volver'): Promise<boolean> 
   return true;
 }
 
-/** Un mayor quita la clave olvidada con el PIN de mayores. */
+/** El tutor quita la clave olvidada: con su permiso, si ya lo tiene aquí, o escribiendo su código. */
 function forgot(p: Profile): Promise<boolean> {
+  if (isTutor()) {
+    return api(`/profiles/${p.id}/pin`, { method: 'DELETE', body: '{}' }).then(() => {
+      savePin(p, null);
+      aviso('Clave quitada');
+      return true;
+    }, () => {
+      aviso('Hace falta conexión');
+      return false;
+    });
+  }
   return new Promise((resolve) => {
-    const field = h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: 'PIN de mayores' }) as HTMLInputElement;
+    const field = h('input', { class: 'campo', type: 'password', inputmode: 'numeric', autocomplete: 'off', maxlength: '6', placeholder: 'Código del tutor' }) as HTMLInputElement;
     const ui = overlay(
       h('h2', {}, '¿Se te olvidó?'),
-      h('p', {}, 'Pide a un mayor que escriba el PIN de mayores: así se quita la clave y luego puedes poner otra.'),
+      h('p', {}, 'Pide a tu tutor (tu padre, tu madre o tu profe) que escriba su código: así se quita la clave y luego puedes poner otra.'),
       field,
       h('div', { class: 'opciones' },
         button('Quitar la clave', async () => {
@@ -160,7 +170,7 @@ function forgot(p: Profile): Promise<boolean> {
             await api(`/profiles/${p.id}/pin`, { method: 'DELETE', body: JSON.stringify({ mayores: field.value.trim() }) });
           } catch (e) {
             const st = (e as { status?: number }).status;
-            return aviso(st === 403 ? 'Ese no es el PIN de mayores' : st === 429 ? 'Demasiados intentos. Espera un poco.' : 'Hace falta conexión');
+            return aviso(st === 403 ? 'Ese no es el código del tutor' : st === 429 ? 'Demasiados intentos. Espera un poco.' : 'Hace falta conexión');
           }
           savePin(p, null);
           ui.close();
@@ -215,7 +225,7 @@ export async function crearClave(p: Profile): Promise<boolean> {
   }
 }
 
-/** Quitar la clave: con la de ahora, o con el PIN de mayores si se olvidó. */
+/** Quitar la clave: con la de ahora, o con el código del tutor si se olvidó. */
 export async function quitarClave(p: Profile): Promise<boolean> {
   let removed = false;
   const now = await keypad({

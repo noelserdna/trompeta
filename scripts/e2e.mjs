@@ -50,13 +50,19 @@ await page.waitForSelector('.inicio');
 await pause(500);
 if (instrument === 'bombardino' && clef !== 'fa') {
   // La cuenta se crea en clave de fa; se cambia como lo haría un mayor y se vuelve a entrar.
-  await page.evaluate(async (c) => {
+  // (el instrumento y la clave de lectura los cambia el tutor: primero su permiso)
+  await page.evaluate(async ([c, pin]) => {
     const id = localStorage.getItem('trompeta.perfil');
     const all = JSON.parse(localStorage.getItem('trompeta.perfiles'));
     const p = { ...all.find((x) => x.id === id), clef: c };
-    await fetch('/api/profiles', { method: 'POST', headers: { 'content-type': 'application/json', 'x-familia': localStorage.getItem('trompeta.codigo') ?? '' }, body: JSON.stringify(p) });
+    const H = { 'content-type': 'application/json', 'x-familia': localStorage.getItem('trompeta.codigo') ?? '' };
+    let r = await fetch('/api/familia/tutor', { method: 'POST', headers: H, body: JSON.stringify({ pin }) });
+    if (r.status === 409) r = await fetch('/api/familia/pin', { method: 'POST', headers: H, body: JSON.stringify({ nuevo: pin }) });
+    const { token } = await r.json();
+    await fetch('/api/profiles', { method: 'POST', headers: { ...H, 'x-tutor': token }, body: JSON.stringify(p) });
+    await fetch('/api/familia/tutor', { method: 'DELETE', headers: { ...H, 'x-tutor': token } });
     localStorage.setItem('trompeta.perfiles', JSON.stringify(all.map((x) => (x.id === id ? p : x))));
-  }, clef);
+  }, [clef, process.env.TUTOR_PIN ?? '4321']);
   await page.reload();
   await page.waitForSelector('.inicio, .perfiles');
   if (await page.locator('.perfiles').count()) await press('.perfil:has-text("Prueba")');
@@ -209,14 +215,21 @@ await snap('toco-libre');
 await press('.barra-sup .btn-redondo');
 await page.waitForSelector('.inicio');
 
-// Zona de mayores
-await press('.barra-sup .btn-redondo[aria-label="Zona de mayores"]');
+// Mis ajustes y Zona del tutor (código del tutor de la familia de pruebas, solo en local)
+await press('.barra-sup .btn-redondo[aria-label="Mis ajustes"]');
+await page.waitForSelector('.mis-ajustes section');
 await pause(300);
+await snap('mis-ajustes');
+await press('.btn:has-text("Abrir la Zona del tutor")');
+await page.waitForSelector('.zona-codigo input');
 {
-  const [x, y] = (await page.locator('.centro-col h2').innerText()).match(/\d+/g).map(Number);
-  await press(`.centro-col .btn:text-is("${x * y}")`);
+  const pin = process.env.TUTOR_PIN ?? '4321';
+  const create = await page.locator('.zona-codigo .btn:has-text("Crear el código")').count();
+  await page.fill('.zona-codigo input >> nth=0', pin);
+  if (create) await page.fill('.zona-codigo input >> nth=1', pin);
+  await press(create ? '.zona-codigo .btn:has-text("Crear el código")' : '.zona-codigo .btn:has-text("Entrar")');
 }
-await page.waitForSelector('.mayores', { timeout: 6000 });
+await page.waitForSelector('.mayores section', { timeout: 6000 });
 await pause(500);
 await snap('mayores');
 await page.screenshot({ path: `${out}/${String(++shot).padStart(2, '0')}-mayores-entera.png`, fullPage: false });
@@ -248,6 +261,7 @@ await pause(200);
 await snap('mayores-tabla');
 await press('.barra-sup .btn-redondo');
 await page.waitForSelector('.inicio');
+if (await page.evaluate(() => !!localStorage.getItem('trompeta.tutor'))) problems.push('al salir de la zona en la tablet del alumno sigue el permiso de tutor');
 await pause(700);
 await snap('inicio-con-deberes');
 

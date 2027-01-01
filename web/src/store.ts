@@ -15,7 +15,10 @@ export interface Profile {
   clef?: Clef;
   fur?: Fur; // sin valor = negro
   pin?: string | null; // clave secreta: {salt, hash} en JSON (se comprueba en el dispositivo)
+  role?: 'tutor' | 'alumno'; // sin valor = alumno
 }
+
+export const isTutorAccount = (p: Profile | null | undefined): boolean => p?.role === 'tutor';
 
 /** Pone la app entera en el instrumento y la clave de la cuenta. */
 function tune(p: Profile | null): void {
@@ -96,8 +99,8 @@ class Store {
   }
 
   /** Crea la cuenta en la nube; si no se puede, falla y no queda nada a medias en el dispositivo. */
-  async createProfile(nick: string, avatar: string, instrument: Instrument = 'trompeta', clef: Clef = 'sol', fur: Fur = 'negro'): Promise<Profile> {
-    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar, instrument, clef, fur };
+  async createProfile(nick: string, avatar: string, instrument: Instrument = 'trompeta', clef: Clef = 'sol', fur: Fur = 'negro', role: Profile['role'] = 'alumno'): Promise<Profile> {
+    const p: Profile = { id: uid(), nick: nick.trim().slice(0, 20), avatar, instrument, clef, fur, role };
     await api('/profiles', { method: 'POST', body: JSON.stringify(p) });
     write(K.profiles, [...this.cachedProfiles(), p]);
     return p;
@@ -111,7 +114,7 @@ class Store {
   }
 
   /** Cambia algo de la cuenta en la nube; sin conexión, falla y todo queda como estaba. */
-  async update(change: Partial<Pick<Profile, 'clef' | 'fur'>>): Promise<void> {
+  async update(change: Partial<Pick<Profile, 'clef' | 'fur' | 'instrument'>>): Promise<void> {
     const p = this.profile;
     if (!p) return;
     const next = { ...p, ...change };
@@ -135,6 +138,18 @@ class Store {
 
   lastProfileId(): string {
     return localStorage.getItem(K.current) ?? '';
+  }
+
+  /**
+   * Mira una cuenta sin entrar en ella (el tutor, desde la suya o desde la tablet de otro alumno): carga
+   * su progreso, pero el dispositivo sigue siendo de quien era. Se vuelve con `select` o `leave`.
+   */
+  async peek(p: Profile): Promise<void> {
+    this.profile = p;
+    tune(p);
+    this.events = read<GameEvent[]>(K.events(p.id), []);
+    this.state = derive(this.events);
+    await this.pull();
   }
 
   /** Entra en un perfil: sube lo pendiente y se queda con el progreso que hay en la nube. */

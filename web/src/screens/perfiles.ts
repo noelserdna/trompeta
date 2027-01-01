@@ -2,7 +2,11 @@
 import { h, tap } from '../ui/dom';
 import { aviso, button, cat, catSrc, follow, screen, show } from '../ui/common';
 import type { Instrument } from '../music/instrumento';
-import { store, type Fur, type Profile } from '../store';
+import { isTutorAccount, store, type Fur, type Profile } from '../store';
+import { isTutor } from '../api';
+import { family, loadFamily } from '../familia-info';
+import { familia } from './familia';
+import { askCode } from './entrada';
 import { say } from '../speech';
 import { inicio } from './inicio';
 import { crearClave, isOpen, pedirClave, touch } from '../pin';
@@ -20,6 +24,13 @@ export async function perfiles(): Promise<void> {
   const root = screen(h('div', { class: 'perfiles' }, h('h1', {}, '¿Quién toca hoy?'), list));
   show(root);
   const enter = async (p: Profile) => {
+    if (isTutorAccount(p)) {
+      await store.select(p);
+      return familia(() => {
+        store.leave();
+        void perfiles();
+      });
+    }
     if (!isOpen(p) && !(await pedirClave(p))) return;
     touch(p.id);
     await store.select(p);
@@ -32,8 +43,15 @@ export async function perfiles(): Promise<void> {
     if (!store.online) {
       note.append('Sin conexión: estas son las últimas cuentas que se vieron. ', button('Reintentar', () => void perfiles(), 'claro peque'));
     }
+    const kids = profiles.filter((p) => !isTutorAccount(p));
+    const tutors = profiles.filter(isTutorAccount);
+    tutorRow.replaceChildren(...tutors.map((p) => {
+      const b = h('button', { class: 'perfil-tutor' }, '👪 ', p.nick);
+      tap(b, () => !b.classList.contains('ocupado') && follow(b, enter(p)));
+      return b;
+    }), button('Otra familia', () => askCode('Escribe el código (o pega el enlace) de la otra familia. Lo de esta se queda guardado en la nube.', () => location.reload(), () => void perfiles()), 'fantasma peque'));
     list.replaceChildren(
-      ...profiles.map((p) => {
+      ...kids.map((p) => {
         const b = h('button', { class: 'perfil' }, avatar(p), h('span', {}, p.nick, p.pin ? h('span', { class: 'candado', 'aria-label': 'con clave' }, ' 🔒') : null));
         tap(b, () => !b.classList.contains('ocupado') && follow(b, enter(p)));
         return b;
@@ -43,9 +61,12 @@ export async function perfiles(): Promise<void> {
   };
   const plus = () => {
     const b = h('button', { class: 'perfil' }, h('div', { class: 'avatar nuevo' }, '+'), 'Nuevo');
-    tap(b, () => nuevo());
+    tap(b, () => (family()?.altaLibre === false && !isTutor() ? aviso('Pide a tu tutor que te cree la cuenta') : nuevo()));
     return b;
   };
+  const tutorRow = h('div', { class: 'fila-tutor' });
+  root.firstElementChild!.append(tutorRow);
+  void loadFamily();
   const found = await store.profiles().catch(() => store.cachedProfiles());
   if (!root.isConnected) return;
   paint(found);
@@ -90,7 +111,7 @@ export async function perfiles(): Promise<void> {
     const pickCat = (nick: string, instrument: Instrument) => {
       const card = (id: Fur, label: string) => {
         const b = h('button', { class: 'tarjeta eleccion', 'data-gato': id }, h('img', { src: catSrc('saluda', '', '', instrument, id), alt: '', draggable: 'false' }), label);
-        // El bombardino se lee en clave de fa; si su profesor usa la de sol, se cambia en la zona de mayores.
+        // El bombardino se lee en clave de fa; si su profesor usa la de sol, se cambia en la Zona del tutor.
         tap(b, () => follow(b, create(nick, instrument, id)));
         return b;
       };
@@ -100,7 +121,7 @@ export async function perfiles(): Promise<void> {
     const offerPin = (p: Profile) => {
       say('¿Quieres una clave secreta, para que nadie más entre en tu cuenta?');
       show(screen(h('div', { class: 'perfiles' }, cat('saluda', 150), h('h1', {}, '¿Quieres una clave secreta?'),
-        h('p', { class: 'aviso-nube' }, 'Cuatro dibujos que solo sabes tú, para que nadie más entre en tu cuenta. Se puede poner luego en la zona de mayores.'),
+        h('p', { class: 'aviso-nube' }, 'Cuatro dibujos que solo sabes tú, para que nadie más entre en tu cuenta. También se puede poner luego en «Mis ajustes» (⚙️).'),
         h('div', { class: 'opciones' }, button('Ahora no', () => enter(p), 'fantasma'), button('🔒 Sí, poner clave', async () => {
           await crearClave(p);
           await enter(p);
@@ -118,9 +139,9 @@ export async function perfiles(): Promise<void> {
       try {
         const p = await store.createProfile(nick, color, instrument, instrument === 'bombardino' ? 'fa' : 'sol', fur);
         offerPin(p);
-      } catch {
+      } catch (e) {
         busy = false;
-        aviso('No hay conexión. Prueba otra vez.');
+        aviso((e as { status?: number }).status === 403 ? 'Pide a tu tutor que te cree la cuenta' : 'No hay conexión. Prueba otra vez.');
       }
     };
     input.addEventListener('keydown', (e) => e.key === 'Enter' && onward());

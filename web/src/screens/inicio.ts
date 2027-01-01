@@ -19,7 +19,7 @@ import { pieza } from './pieza';
 import { cuaderno } from './cuaderno';
 import { escalera } from './escalera';
 import { ritmo } from './ritmo';
-import { familia } from './familia';
+import { misAjustes } from './ajustes';
 import { pendingVisits, visita } from './visita';
 
 export async function openLevel(level: Level): Promise<void> {
@@ -122,7 +122,7 @@ export async function inicio(): Promise<void> {
       })(),
       h('div', { class: 'hueco-barra' }),
       purse(),
-      roundButton('👪', 'Zona de mayores', () => familia()),
+      roundButton('⚙️', 'Mis ajustes', () => misAjustes()),
     ),
     h('div', { class: 'inicio' },
       h('div', { class: 'lado' }, bubble, moon, main),

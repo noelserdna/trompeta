@@ -11,7 +11,7 @@ import { store, uid } from '../store';
 import { dayOf, getItem, levelDone, rewardNow } from '../state';
 import { playable, type Skill } from '../music/curriculum';
 import { displayName, fromMidi, fromShown, LETTER_NAMES, midi, note as mkNote, noteAtStep, parseNote, noteId, shown, staffStep, type Accidental, type Note } from '../music/notes';
-import { byHorn, instrumentNow, theHorn } from '../music/instrumento';
+import { byHorn, instrumentNow, ofTeacher, theHorn } from '../music/instrumento';
 import { sameValveNotes, sameValves, soundingWith, valvesFor, valvesLabel, type Valves } from '../music/fingerings';
 import { chime, playWritten, sfx } from '../audio/player';
 import { stopListening } from '../audio/listen';
@@ -173,7 +173,7 @@ export function sesion(opts: SessionOptions): void {
       h('div', { class: 'tarjeta papel' },
         renderNotes({ notes: [n], labels: true, guides: true }).el,
         h('div', { class: 'nombre-nota' }, fullName(id, [...known(), id])),
-        h('div', { class: 'etiqueta-hoja' }, `${byHorn('En la hoja de Daniel', 'Posición')}: ${teacherLabel(id)}`),
+        h('div', { class: 'etiqueta-hoja' }, `${byHorn(`En la hoja ${ofTeacher()}`, 'Posición')}: ${teacherLabel(id)}`),
       ),
       h('div', { class: 'manos' },
         h('div', { class: 'enunciado' }, cat('senala', 100), h('div', {}, `Vive ${placeWords(id)}`, h('small', {}, how + (twins.length ? ` Como ${nameOf(twins[0])}: cambia el aire.` : '')))),

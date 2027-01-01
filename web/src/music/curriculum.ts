@@ -122,6 +122,9 @@ const IN_BASS: Record<string, { title: string; intro?: string; notes?: string[] 
 const ORIGINAL = LEVELS.map((l) => ({ ...l }));
 
 /** Pone el mapa en la clave de la cuenta. Hay que llamarla al cambiar de instrumento. */
+/** Partituras que esta familia no tiene (son de otra): sus niveles se saltan. Lo rellena pieces.ts. */
+export const missingPieces = new Set<string>();
+
 export function tuneLevels(): void {
   LEVELS.forEach((l, i) => Object.assign(l, { intro: undefined }, ORIGINAL[i], clefNow() === 'fa' && IN_BASS[l.id] ? { intro: undefined, ...IN_BASS[l.id] } : clefNow() === 'faSib' && l.id === '1-1' ? { intro: 'Los dos puntitos de la clave de fa abrazan la cuarta línea. Ahí vive Fa.' } : {}));
 }

@@ -2061,3 +2061,18 @@ img.regalo-viaja { width: 84px; height: 84px; }
 .escenario::before { display: none; }
 img.cojin { position: absolute; bottom: 2%; left: 50%; transform: translateX(-50%); width: 70%; max-width: 300px; pointer-events: none; }
 .pestana .icono-horn { width: 34px; height: 28px; } .atajo span .icono-horn { width: 56px; height: 44px; display: block; margin: 0 auto; }
+
+/* Zona del tutor: pestañas por alumno, código y familia */
+.pestanas-tutor { display: flex; gap: 10px; padding: 4px 8px 12px; overflow-x: auto; flex-shrink: 0; }
+.pestana-tutor { border: 0; border-radius: 999px; padding: 10px 20px; font: inherit; font-size: 20px; font-weight: 800; background: rgba(255, 248, 231, 0.18); color: inherit; cursor: pointer; white-space: nowrap; }
+.pestana-tutor.sel { background: var(--crema, #fff8e7); color: #1b1b2f; }
+.zona-codigo .campo { text-align: center; }
+.zona-codigo p { max-width: 560px; text-align: center; font-size: 20px; font-weight: 700; }
+.recordar { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; margin: 6px 0 10px; }
+.recordar input { width: 24px; height: 24px; }
+.enlace-familia { white-space: pre-wrap; word-break: break-all; font-size: 15px; background: var(--crema-2); padding: 12px; border-radius: 12px; margin: 8px 0 12px; }
+.mayores .btn.borrar { color: #b23b25; background: #f6ddd2; }
+.fila-tutor { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center; margin-top: 18px; }
+.perfil-tutor { border: 0; border-radius: 999px; padding: 10px 20px; font: inherit; font-size: 19px; font-weight: 800; background: rgba(255, 248, 231, 0.18); color: inherit; cursor: pointer; }
+.crear-familia .campo { font-size: 20px; }
+.saludo-ajustes { font-size: 22px; font-weight: 800; margin: 4px 6px 14px; color: #fff8e7; }

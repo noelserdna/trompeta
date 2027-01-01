@@ -118,7 +118,7 @@ export async function maybeQueue(profile: string, events: readonly GameEvent[], 
 }
 
 /** Llamadas con PIN. Devuelven null si va bien o el código de error. */
-async function withPin(path: string, method: string, body: Record<string, unknown>): Promise<string | null> {
+export async function withPin(path: string, method: string, body: Record<string, unknown>): Promise<string | null> {
   try {
     await api(path, { method, body: JSON.stringify(body) });
     return null;
@@ -140,9 +140,12 @@ export const removeKey = (profile: string, pin: string) => withPin(`/ia/${profil
 export const setActive = (profile: string, pin: string, activa: boolean) => withPin(`/ia/${profile}/activa`, 'PUT', { pin, activa });
 
 export const IA_ERRORS: Record<string, string> = {
-  pin: 'Ese PIN no es.',
-  sin_pin: 'Primero crea el PIN de mayores.',
-  pin_formato: 'El PIN son de 4 a 6 cifras.',
+  pin: 'Ese código no es.',
+  sin_pin: 'Primero crea el código del tutor.',
+  tutor: 'El permiso del tutor ha caducado: vuelve a escribir el código.',
+  ultimo_tutor: 'Es la única cuenta de tutor: no se puede borrar.',
+  alta_cerrada: 'Ahora mismo solo el tutor puede crear cuentas.',
+  pin_formato: 'El código del tutor son de 4 a 6 cifras.',
   demasiados_intentos: 'Demasiados intentos. Espera un minuto.',
   clave_formato: 'Eso no parece una clave de Anthropic (empieza por «sk-ant-»).',
   clave_no_vale: 'Anthropic dice que esa clave no vale.',

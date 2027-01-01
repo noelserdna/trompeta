@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { derive, levelDone, currentLevel, skillOpen, mastered, dueItems, type GameEvent } from '../web/src/state';
 import { buildSession, SESSION_SIZE } from '../web/src/engine';
-import { LEVELS, levelById, itemKey } from '../web/src/music/curriculum';
+import { LEVELS, levelById, itemKey, missingPieces } from '../web/src/music/curriculum';
 import { parseNote, midi } from '../web/src/music/notes';
 import { valvesFor } from '../web/src/music/fingerings';
 import { parseScore, badMeasures, shownAccidentals } from '../web/src/music/score';
@@ -234,3 +234,17 @@ describe('Christus Vincit ganó la 2.ª casilla', () => {
   });
 });
 
+
+describe('familias sin las partituras privadas', () => {
+  it('un nivel con una partitura que la familia no tiene se da por hecho', () => {
+    const l = levelById('2-2')!;
+    expect(l.kind).toBe('pieza');
+    expect(levelDone(derive([]), l)).toBe(false);
+    missingPieces.add(l.piece!.id);
+    try {
+      expect(levelDone(derive([]), l)).toBe(true);
+    } finally {
+      missingPieces.clear();
+    }
+  });
+});

@@ -1,9 +1,11 @@
 import './style.css';
 import { guard, isOpen, pedirClave, touch } from './pin';
-import { api, captureCodeFromUrl, familyCode, setFamilyCode } from './api';
-import { h } from './ui/dom';
-import { button, cat, screen, show } from './ui/common';
-import { store } from './store';
+import { api, captureCodeFromUrl, familyCode } from './api';
+import { isTutorAccount, store } from './store';
+import { family, loadFamily } from './familia-info';
+import { forgetPieces } from './pieces';
+import { askCode as askFor } from './screens/entrada';
+import { familia } from './screens/familia';
 import { audio, soundChosen, soundMode, takeTrail, unlockAudio } from './audio/player';
 import { perfiles } from './screens/perfiles';
 import { inicio } from './screens/inicio';
@@ -28,17 +30,7 @@ window.visualViewport?.addEventListener('resize', () => {
 });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 
-function askCode(message = ''): void {
-  const input = h('input', { class: 'campo', placeholder: 'Código de familia', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false' });
-  const go = async () => {
-    setFamilyCode(input.value);
-    await boot();
-  };
-  input.addEventListener('keydown', (e) => e.key === 'Enter' && void go());
-  show(screen(h('div', { class: 'perfiles' }, cat('saluda', 170), h('h1', {}, 'Trompeta'),
-    h('p', { style: 'font-size:22px;font-weight:700;max-width:560px;text-align:center' }, message || 'Pide a un mayor que abra el enlace de la familia, o escribe aquí el código.'),
-    input, button('Entrar', go))));
-}
+const askCode = (message = ''): void => askFor(message, () => void boot());
 
 async function boot(): Promise<void> {
   if (!familyCode()) return askCode();
@@ -49,6 +41,10 @@ async function boot(): Promise<void> {
     if ((err as { status?: number }).status === 429) return askCode('Demasiados intentos. Espera un minuto.');
     // Sin conexión: se sigue con lo guardado en el dispositivo.
   }
+  // Si este dispositivo ha cambiado de familia, las partituras guardadas eran de la otra.
+  const before = family()?.id;
+  const now = (await loadFamily())?.id;
+  if (before && now && before !== now) forgetPieces();
   // En Safari (iPad, iPhone y Mac) la primera vez se elige la vía por la que de verdad se oyen las
   // notas: Web Audio puede figurar en marcha y no oírse. Chrome no lo necesita.
   if (!soundChosen() && ('ongesturestart' in window || 'audioSession' in navigator)) return sonido(() => void enter());
@@ -59,6 +55,14 @@ async function enter(): Promise<void> {
   const last = store.lastProfileId();
   // Se entra directo en la última cuenta solo si sigue existiendo en la nube.
   const known = last ? (await store.profiles().catch(() => [])).find((p) => p.id === last) : undefined;
+  // La cuenta del tutor no tiene gato ni lecciones: su portada es la Zona del tutor.
+  if (known && isTutorAccount(known)) {
+    await store.select(known);
+    return familia(() => {
+      store.leave();
+      void perfiles();
+    });
+  }
   if (known && (isOpen(known) || (await pedirClave(known, 'No soy yo')))) {
     touch(known.id);
     await store.select(known);

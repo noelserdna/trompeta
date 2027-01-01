@@ -1,6 +1,6 @@
 // Estado de un perfil, derivado SIEMPRE del registro de eventos (solo-añadir). Función pura:
 // los mismos eventos dan el mismo estado, se reciban en el orden que se reciban y aunque se repitan.
-import { LEVELS, SKILLS, itemKey, type Level, type Skill } from './music/curriculum';
+import { LEVELS, SKILLS, itemKey, missingPieces, type Level, type Skill } from './music/curriculum';
 
 export interface GameEvent {
   id: string;
@@ -247,6 +247,7 @@ export function mastered(st: State, key: string): boolean {
 }
 
 export function levelDone(st: State, level: Level): boolean {
+  if (level.kind === 'pieza' && missingPieces.has(level.piece!.id)) return true;
   if (level.kind === 'pieza') return (st.piecesDone[`${level.piece!.id}:${level.piece!.from}-${level.piece!.to}`] ?? 0) > 0;
   if (level.kind === 'escalera') return (st.piecesDone['escalera'] ?? 0) > 0;
   return st.levelsDone.includes(level.id) || notesLearnt(st, level);
