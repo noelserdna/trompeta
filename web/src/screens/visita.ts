@@ -1,5 +1,6 @@
 // Los gatos de la familia se visitan: olerse la nariz, jugar al ovillo, pillarse, merendar,
 // echarse la siesta juntos o tocar a dúo. El otro gato se entera la próxima vez que abra la app.
+import { music } from '../audio/musica';
 import { h, tap } from '../ui/dom';
 import { art, aviso, button, catSrc, screen, show, topBar, type Pose } from '../ui/common';
 import { api } from '../api';
@@ -179,6 +180,7 @@ function duoPhrase(): number[] | null {
 
 /** Dúo de verdad: el otro gato toca unas notas y el niño las repite con su instrumento. */
 async function playDuo(s: Stage, phrase: number[]): Promise<void> {
+  music(null); // en el dúo solo suenan los instrumentos
   let i = 0;
   let over = false;
   let done!: () => void;
@@ -228,6 +230,7 @@ async function playDuo(s: Stage, phrase: number[]): Promise<void> {
     stopListening();
     ear.destroy();
     s.controls();
+    music('nana');
     if (ok) {
       s.pose('celebra', 'celebra');
       sfx('acierto');
@@ -380,6 +383,7 @@ export function visita(friend: Friend, onExit: () => void): void {
       }, 'claro peque')),
     ),
   ));
+  music('nana');
 }
 
 /** Al abrir la app: si algún gato de la familia vino de visita, se cuenta una vez. */

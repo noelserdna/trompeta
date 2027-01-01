@@ -1,6 +1,7 @@
 // La casa del gato: gastar lo ganado practicando. Darle de comer arrastrando la comida hasta él,
 // ponerle disfraces, cambiarle la trompeta, jugar con él (juego.ts) y acariciarlo dormido.
 // Nunca pasa hambre ni se pone triste si no se juega: cuidar es un regalo, no una obligación.
+import { music } from '../audio/musica';
 import { h, tap } from '../ui/dom';
 import { art, hornIcon, aviso, follow, button, cat, catSrc, coin, confettiBurst, purse, screen, show, topBar, type Pose } from '../ui/common';
 import { coins, dayOf } from '../state';
@@ -309,4 +310,5 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       h('div', { class: 'derecha' }, tabs, asleep ? h('div', { class: 'estante vacio' }, 'Ahora duerme. Despiértalo para darle de comer o cambiarlo.') : panel),
     ),
   ));
+  music(asleep ? 'nana' : 'gato');
 }

@@ -1,5 +1,6 @@
 // Jugar con el gato: se mueve el juguete con el dedo (o se lanza) y el gato lo acecha, corre detrás y
 // lo atrapa. Sin puntos, sin tiempo y sin perder: al cabo de un rato al gato le entra sueño y ya está.
+import { music } from '../audio/musica';
 import { h } from '../ui/dom';
 import { art, button, cat, catSrc, screen, show, topBar, type Pose } from '../ui/common';
 import { loadCat, meow, purr, sfx } from '../audio/player';
@@ -251,6 +252,7 @@ export function jugar(toy: Toy, back: () => void, sleep: () => void): void {
   field.addEventListener('pointercancel', drop);
 
   show(screen(topBar(`Jugar: ${toy.name}`, back), field), () => cancelAnimationFrame(frame));
+  music('gato');
   measure();
   Object.assign(c, { x: W * 0.25, y: H * 0.7 });
   Object.assign(t, { x: W * 0.7, y: H * 0.45 });

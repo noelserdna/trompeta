@@ -2,6 +2,7 @@
 import { h, tap, clear } from './dom';
 import { say, hush } from '../speech';
 import { sfx, unlockAudio } from '../audio/player';
+import { music } from '../audio/musica';
 import { store, type Fur } from '../store';
 import { coins } from '../state';
 import { instrumentNow, isEuph, type Instrument } from '../music/instrumento';
@@ -15,6 +16,7 @@ export function show(screen: HTMLElement, onLeave?: () => void): void {
   const root = document.getElementById('app')!;
   cleanup?.();
   cleanup = onLeave ?? null;
+  music(null); // cada pantalla que quiera música la pide después de mostrarse
   hush();
   clear(root);
   root.append(screen);

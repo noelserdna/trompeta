@@ -1,5 +1,6 @@
 // Sonido: muestras reales (VSCO 2 CE, CC0) transpuestas con playbackRate, y síntesis de reserva.
 // La trompeta es trompeta; el bombardino, un trombón suavizado (scripts/sonidos-bombardino.sh).
+import { musicMic } from './musica';
 import { instrumentNow, type Instrument } from '../music/instrumento';
 import { frequency, soundingMidi } from '../music/notes';
 import { playFile, playOnce, renderSample, renderTones, unlockFiles } from './fichero';
@@ -58,6 +59,7 @@ let micOpen = false;
 /** El micrófono avisa de cuándo está abierto, para no pisarle la sesión de audio. */
 export function setMicOpen(open: boolean): void {
   micOpen = open;
+  musicMic(open);
 }
 
 // Registro de lo que pasa con el sonido, para diagnosticar un iPad sin tenerlo delante.

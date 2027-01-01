@@ -1,5 +1,6 @@
 // Zona de mayores: una guía para acompañar, no un panel de vigilancia. Aquí se ponen los deberes
 // que manda Daniel, se ve qué celebrar y qué practicar juntos, y se corrige la hoja escrita.
+import { musicOn, setMusic } from '../audio/musica';
 import { h, tap } from '../ui/dom';
 import { aviso, button, screen, show, topBar } from '../ui/common';
 import { currentRefuerzo } from '../analisis/refuerzo';
@@ -251,6 +252,10 @@ export async function panel(): Promise<void> {
     h('div', { class: 'chips', style: 'align-items:center' },
       button(voiceOn() ? 'Voz del gato: sí' : 'Voz del gato: no', () => {
         setVoice(!voiceOn());
+        void panel();
+      }, 'claro peque'),
+      button(musicOn() ? 'Música en «Mi gato»: sí' : 'Música en «Mi gato»: no', () => {
+        setMusic(!musicOn());
         void panel();
       }, 'claro peque'),
       button(`Afinación: La = ${a4()}`, () => {
