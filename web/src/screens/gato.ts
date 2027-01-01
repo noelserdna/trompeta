@@ -10,7 +10,8 @@ import { afterSpeech, say } from '../speech';
 import { loadCat, meow, purr } from '../audio/player';
 import { inicio } from './inicio';
 import { jugar, toyPic, TOYS, type Toy } from './juego';
-import { friendSrc, loadFriends, visita, type Friend } from './visita';
+import { friendSrc, loadFriends, loadGifts, visita, type Friend, type Gift } from './visita';
+import { sfx } from '../audio/player';
 
 interface Food { id: string; icon: string; name: string; price: number; yum: string }
 export const FOODS: Food[] = [
@@ -120,15 +121,16 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
 
   // ───────── Comida ─────────
   let busy = false;
-  function eat(f: Food): void {
+  function eat(f: Food, gift?: Gift): void {
     if (busy) return;
     const day = dayOf(Date.now());
     face('saluda');
     if ((store.state.fedByDay[day] ?? 0) >= FULL) return tell('¡Uf, tripa llena!', 'Mañana tendré hambre otra vez.');
-    if (coins(store.state) < f.price) return tell('Aún no llega.', `Faltan ${f.price - coins(store.state)} monedas: se ganan practicando.`);
+    if (!gift && coins(store.state) < f.price) return tell('Aún no llega.', `Faltan ${f.price - coins(store.state)} monedas: se ganan practicando.`);
     busy = true;
     face('come');
-    store.emit('feed', { id: f.id, price: f.price });
+    store.emit('feed', gift ? { id: f.id, price: 0, gift: gift.id } : { id: f.id, price: f.price });
+    if (gift) setTimeout(() => gato('comida'), 1400);
     money.replaceChildren(coin(), String(coins(store.state)));
     pic.classList.add('mastica');
     tell(f.yum);
@@ -141,8 +143,10 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
       busy = false;
     }, 1300);
   }
-  function foodItem(f: Food): HTMLElement {
-    const el = h('button', { class: `cosa comida${coins(st) < f.price ? ' cara' : ''}`, 'aria-label': `${f.name}, ${f.price} monedas` }, h('span', { class: 'icono' }, f.icon), f.name, f.price ? h('small', {}, coin(), String(f.price)) : h('small', {}, 'gratis'));
+  function foodItem(f: Food, gift?: Gift): HTMLElement {
+    const el = gift
+      ? h('button', { class: 'cosa comida regalo', 'aria-label': `${f.name}, regalo de ${gift.nick}` }, h('span', { class: 'icono' }, f.icon), f.name, h('small', {}, `🎁 de ${gift.nick}`))
+      : h('button', { class: `cosa comida${coins(st) < f.price ? ' cara' : ''}`, 'aria-label': `${f.name}, ${f.price} monedas` }, h('span', { class: 'icono' }, f.icon), f.name, f.price ? h('small', {}, coin(), String(f.price)) : h('small', {}, 'gratis'));
     let ghost: HTMLElement | null = null;
     let from = { x: 0, y: 0 };
     let dragged = false;
@@ -161,7 +165,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
         g.style.opacity = '0.2';
         setTimeout(() => {
           g.remove();
-          eat(f);
+          eat(f, gift);
         }, 280);
       } else {
         g.remove();
@@ -195,6 +199,7 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     tell('¿Lo compramos?', `${t.name}: ${t.price} monedas. Te quedarán ${coins(store.state) - t.price}.`);
     note.append(h('div', { class: 'opciones' }, button('¡Sí!', () => {
       store.emit('buy', { id: key, price: t.price });
+      sfx('moneda', 0.6);
       then?.();
       gato(tab);
       confettiBurst();
@@ -257,7 +262,21 @@ export function gato(tab: Tab = 'comida', asleep = false): void {
     return b;
   }
 
-  if (tab === 'comida') panel.append(...FOODS.map(foodItem));
+  if (tab === 'comida') {
+    panel.append(...FOODS.map((f) => foodItem(f)));
+    void loadGifts(store.profile!.id).then((gifts) => {
+      if (!panel.isConnected || !gifts.length) return;
+      const items = gifts.flatMap((g) => {
+        const f = FOODS.find((x) => x.id === g.food);
+        return f ? [foodItem(f, g)] : [];
+      });
+      panel.prepend(...items);
+      if (items.length) {
+        sfx('regalo');
+        tell(gifts.length > 1 ? '¡Tengo regalos!' : `¡El gato de ${gifts[0].nick} me ha traído un regalo!`, 'Dámelo: no gasta monedas.');
+      }
+    });
+  }
   else if (tab === 'juguetes') panel.append(...TOYS.map(toyItem));
   else if (tab === 'disfraces') panel.append(wearable('suit', null), ...SUITS.map((s) => wearable('suit', s)), furItem('negro', 'Gato negro'), furItem('naranja', 'Gato naranja'));
   else if (tab === 'trompetas') panel.append(wearable('horn', null), ...HORNS.map((t) => wearable('horn', t)));

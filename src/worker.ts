@@ -169,7 +169,7 @@ export default {
       }
       if (path === '/visitas' && method === 'POST') {
         const b = (await request.json()) as { id?: string; from?: string; to?: string; accion?: string };
-        if (!b.id || !ID.test(b.id) || !b.from || !ID.test(b.from) || !b.to || !ID.test(b.to) || b.from === b.to || !/^[a-z]{2,20}$/.test(b.accion ?? '')) return json({ error: 'datos' }, 400);
+        if (!b.id || !ID.test(b.id) || !b.from || !ID.test(b.from) || !b.to || !ID.test(b.to) || b.from === b.to || !/^[a-z]{2,20}(-[a-z]{2,20})?$/.test(b.accion ?? '')) return json({ error: 'datos' }, 400);
         await env.DB.prepare('INSERT OR IGNORE INTO visitas (id, from_id, to_id, ts, accion) SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM profiles WHERE id = ?3)')
           .bind(b.id, b.from, b.to, Date.now(), b.accion)
           .run();
@@ -179,7 +179,7 @@ export default {
         const to = url.searchParams.get('to') ?? '';
         const after = Number(url.searchParams.get('after') ?? 0) || 0;
         if (!ID.test(to)) return json({ error: 'datos' }, 400);
-        const { results } = await env.DB.prepare('SELECT from_id AS "from", ts, accion FROM visitas WHERE to_id = ? AND ts > ? ORDER BY ts DESC LIMIT 20').bind(to, after).all();
+        const { results } = await env.DB.prepare('SELECT id, from_id AS "from", ts, accion FROM visitas WHERE to_id = ? AND ts > ? ORDER BY ts DESC LIMIT 40').bind(to, after).all();
         return json({ visitas: results });
       }
 

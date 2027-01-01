@@ -27,6 +27,10 @@ const version = hash.digest('hex').slice(0, 12);
 
 const sw = `// Generado por scripts/sw.mjs. No editar.
 const CACHE = 'trompeta-${version}';
+// Lo que se guarda al usarlo (disfraces, instrumentos de colores, música): en una caché que no se
+// borra con cada versión, para que sin conexión el gato siga vestido tras una actualización.
+const EXTRA = 'trompeta-extra';
+const keep = (path) => /^\/(gato|audio|arte)\//.test(path);
 const FILES = ${JSON.stringify(list)};
 
 self.addEventListener('install', (e) => {
@@ -34,7 +38,23 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('trompeta-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then(async (keys) => {
+      const old = keys.filter((k) => k.startsWith('trompeta-') && k !== CACHE && k !== EXTRA);
+      // Lo que se guardó al usarlo en versiones anteriores pasa a la caché que no se borra.
+      const extra = await caches.open(EXTRA);
+      const current = await caches.open(CACHE);
+      for (const k of old) {
+        const c = await caches.open(k);
+        for (const req of await c.keys()) {
+          const path = new URL(req.url).pathname;
+          if (keep(path) && !(await current.match(path)) && !(await extra.match(path))) {
+            const res = await c.match(req);
+            if (res) await extra.put(path, res);
+          }
+        }
+        await caches.delete(k);
+      }
+    }).then(() => self.clients.claim()),
   );
 });
 
@@ -56,13 +76,13 @@ self.addEventListener('fetch', (e) => {
   // Lo demás (código con nombre único, sonidos, dibujos): primero lo guardado. Las muestras de audio
   // se piden por trozos en Safari; se responde siempre con el fichero entero guardado.
   e.respondWith(
-    caches.match(url.pathname, { cacheName: CACHE, ignoreSearch: true }).then(
+    caches.match(url.pathname, { cacheName: CACHE, ignoreSearch: true }).then((hit) => hit || caches.match(url.pathname, { cacheName: EXTRA, ignoreSearch: true })).then(
       (hit) =>
         hit ||
         fetch(req).then((res) => {
           if (res.ok && res.status === 200) {
             const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(url.pathname, copy));
+            caches.open(keep(url.pathname) ? EXTRA : CACHE).then((c) => c.put(url.pathname, copy));
           }
           return res;
         }),

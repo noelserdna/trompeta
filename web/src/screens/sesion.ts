@@ -13,7 +13,7 @@ import { playable, type Skill } from '../music/curriculum';
 import { displayName, fromMidi, fromShown, LETTER_NAMES, midi, note as mkNote, noteAtStep, parseNote, noteId, shown, staffStep, type Accidental, type Note } from '../music/notes';
 import { byHorn, instrumentNow, theHorn } from '../music/instrumento';
 import { sameValveNotes, sameValves, soundingWith, valvesFor, valvesLabel, type Valves } from '../music/fingerings';
-import { chime, playWritten } from '../audio/player';
+import { chime, playWritten, sfx } from '../audio/player';
 import { stopListening } from '../audio/listen';
 import { say, afterSpeech } from '../speech';
 
@@ -533,6 +533,8 @@ export function sesion(opts: SessionOptions): void {
         h('div', { class: 'opciones' }, button('Terminar', opts.onExit), won ? button('💚 Ir con mi gato', () => void import('./gato').then((m) => m.gato()), 'claro') : null, tired ? null : button('Otra más', () => sesion(opts), 'fantasma peque')),
       ),
     );
+    // Las monedas caen en la hucha: tantos «clinc» como monedas de cinco en cinco (hasta tres).
+    if (won) for (let i = 0; i < Math.min(3, Math.ceil(won / 5)); i++) setTimeout(() => sfx('moneda', 0.6), 400 + i * 260);
     void store.flush();
   }
 

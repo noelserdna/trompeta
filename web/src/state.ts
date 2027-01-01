@@ -6,7 +6,7 @@ export interface GameEvent {
   id: string;
   profile: string;
   ts: number;
-  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'heard' | 'clef' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed';
+  type: 'intro' | 'answer' | 'session' | 'played' | 'piece' | 'heard' | 'clef' | 'sheet' | 'concert' | 'rhythm' | 'buy' | 'wear' | 'feed' | 'gift';
   data: Record<string, unknown>;
 }
 
@@ -48,6 +48,7 @@ export interface State {
   suit: string; // disfraz puesto ('' = ninguno)
   horn: string; // color de la trompeta ('' = dorada)
   fedByDay: Record<string, number>;
+  giftsEaten: string[]; // regalos de otros gatos ya comidos (id de la visita)
   lastTs: number;
 }
 
@@ -85,7 +86,7 @@ const DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', ye
 export const dayOf = (ts: number) => DAY_FMT.format(ts);
 
 export function emptyState(): State {
-  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, refuerzosDone: {}, levelsDone: [], sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, lastTs: 0 };
+  return { items: {}, introduced: [], sessions: 0, sessionsByDay: {}, secondsByDay: {}, played: 0, playedNotes: {}, piecesDone: {}, pieceSteps: {}, lastPiece: '', rhythmDone: {}, refuerzosDone: {}, levelsDone: [], sheets: [], concerts: [], earned: 0, spent: 0, paidByDay: {}, owned: [], suit: '', horn: '', fedByDay: {}, giftsEaten: [], lastTs: 0 };
 }
 
 const newItem = (): Item => ({ box: 0, due: 0, streak: 0, right: 0, wrong: 0, lastTs: 0, lastMs: 0, coldDays: [], confusedWith: {} });
@@ -124,8 +125,13 @@ export function apply(st: State, e: GameEvent): void {
       st.spent += Number(d.price) || 0;
       const day = dayOf(e.ts);
       st.fedByDay[day] = (st.fedByDay[day] ?? 0) + 1;
+      if (d.gift && !st.giftsEaten.includes(String(d.gift))) st.giftsEaten.push(String(d.gift));
       break;
     }
+    case 'gift':
+      // Un regalo para el gato de otra cuenta: se paga con las monedas propias.
+      st.spent += Number(d.price) || 0;
+      break;
     case 'clef':
       // Cambia de clave: las notas están en otro sitio, así que leerlas y escribirlas empieza de nuevo.
       st.introduced = [];

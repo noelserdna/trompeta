@@ -1,6 +1,6 @@
 // Pantalla de inicio: el gato, los deberes de la semana arriba del todo, y el mapa de mundos.
 import { h, tap } from '../ui/dom';
-import { hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
+import { button, hornIcon, cat, follow, locked, roundButton, screen, show, purse } from '../ui/common';
 import { caricias, gato } from './gato';
 import { store } from '../store';
 import { WORLDS, type Level } from '../music/curriculum';
@@ -20,7 +20,7 @@ import { cuaderno } from './cuaderno';
 import { escalera } from './escalera';
 import { ritmo } from './ritmo';
 import { familia } from './familia';
-import { pendingVisits } from './visita';
+import { pendingVisits, visita } from './visita';
 
 export async function openLevel(level: Level): Promise<void> {
   const back = () => void inicio();
@@ -120,7 +120,7 @@ export async function inicio(): Promise<void> {
         });
         return b;
       })(),
-      h('div', { class: 'hueco' }),
+      h('div', { class: 'hueco-barra' }),
       purse(),
       roundButton('👪', 'Zona de mayores', () => familia()),
     ),
@@ -162,10 +162,10 @@ export async function inicio(): Promise<void> {
   const hw = await loadHomework(p.id);
   paintHomework(hw);
   // Si un gato de la familia vino de visita, el gato lo cuenta una vez.
-  void pendingVisits(p.id).then((msg) => {
-    if (!msg || !root.isConnected) return;
-    bubble.replaceChildren(msg, h('small', {}, 'Ve a «Mi gato» → «Amigos» para devolverle la visita.'));
-    say(msg);
+  void pendingVisits(p.id).then((v) => {
+    if (!v || !root.isConnected) return;
+    bubble.replaceChildren(v.msg, h('div', { class: 'opciones', style: 'margin-top:8px' }, button('🐾 Devolverle la visita', () => visita(v.friend, () => void inicio()), 'peque')));
+    say(v.msg);
   });
   // Refuerzo con IA: se recoge el último plan y, si toca, se deja un análisis en cola (lo hace el servidor).
   void loadIa(p.id).then((s) => {

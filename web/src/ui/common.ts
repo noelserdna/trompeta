@@ -45,7 +45,7 @@ export const hornIcon = (): Node =>
   isEuph() ? h('img', { class: 'icono-horn', src: '/gato/bombardino/icono.webp', alt: '', draggable: 'false' }) : document.createTextNode('🎺');
 
 /** Moneda dorada dibujada (el emoji de Apple es gris y parece una luna). */
-export const coin = (): HTMLElement => h('span', { class: 'moneda', 'aria-hidden': 'true' }, '★');
+export const coin = (): HTMLElement => h('img', { class: 'moneda-img', src: '/arte/moneda.webp', alt: '', 'aria-hidden': 'true', draggable: 'false' });
 
 /** Monedero: lo que tiene para gastar en el gato. */
 export const purse = (): HTMLElement => h('div', { class: 'monedero', 'aria-label': `${coins(store.state)} monedas` }, coin(), String(coins(store.state)));

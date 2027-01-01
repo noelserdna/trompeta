@@ -185,6 +185,12 @@ describe('monedas del gato', () => {
     expect(st.owned).toEqual(['horn:negra']);
     expect(st.horn).toBe('negra');
   });
+  it('un regalo se paga con las monedas propias y el regalo recibido se come gratis una vez', () => {
+    const ev = [...[0, 1, 2].map((i) => mk('played', {}, i)), mk('gift', { to: 'otro', id: 'pescado', price: 3 }, 5), mk('feed', { id: 'tarta', price: 0, gift: 'v1' }, 6), mk('feed', { id: 'tarta', price: 0, gift: 'v1' }, 7)];
+    const st = derive(ev);
+    expect(coins(st)).toBe(30 - 3);
+    expect(st.giftsEaten).toEqual(['v1']);
+  });
 });
 
 describe('pasos de una partitura', () => {

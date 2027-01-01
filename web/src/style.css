@@ -257,7 +257,7 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hueco {
+.hueco-barra {
   flex: 1;
 }
 .gato {
@@ -2016,3 +2016,22 @@ img.tocable.pulsado {
 .perfil .candado { font-size: 0.8em; }
 @media (max-height: 640px) { .clave-teclas { grid-template-columns: repeat(3, 64px); } .clave-tecla { width: 64px; height: 64px; font-size: 34px; } .clave-gato { display: none; } }
 .clave .btn.fantasma { color: #3b3f6b; background: #ece3cc; }
+
+/* Visitas: dúo jugable y regalos. */
+.visita-extra { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.visita-extra:empty { display: none; }
+.duo-notas { display: flex; gap: 10px; }
+.duo-notas span { padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); font-weight: 900; font-size: 20px; transition: background 0.2s, transform 0.2s; }
+.duo-notas span.bien { background: #3fbf6f; transform: scale(1.12); }
+.regalo-viaja { position: absolute; left: 25%; top: 45%; font-size: 48px; transition: left 0.85s ease-in-out, top 0.85s ease-in-out, transform 0.85s; pointer-events: none; }
+.regalo-viaja.llega { left: 70%; top: 30%; transform: scale(1.3) rotate(12deg); }
+.cosa.regalo { box-shadow: 0 0 0 3px #e4572e inset; }
+@media (prefers-reduced-motion: reduce) { .regalo-viaja { transition: none; } }
+.moneda-img { width: 1.2em; height: 1.2em; margin-right: 0.25em; vertical-align: -0.2em; object-fit: contain; display: inline-block; }
+.premio .moneda-img { animation: moneda-cae 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes moneda-cae { from { transform: translateY(-40px) scale(0.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .premio .moneda-img { animation: none; } }
+.cosa .icono-arte { width: 64px; height: 64px; object-fit: contain; }
+img.regalo-viaja { width: 84px; height: 84px; }
+.cosa small { display: inline-flex; align-items: center; gap: 2px; }
+.cosa small .moneda-img, .bolsa .moneda-img, .premio .moneda-img { width: 1.2em; height: 1.2em; margin: 0 0.2em 0 0; }

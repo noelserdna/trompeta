@@ -234,6 +234,48 @@ export function chime(kind: 'ok' | 'soft' | 'win'): void {
   });
 }
 
+// ───────── Efectos de la interfaz (dibujados con ForgeGUI): public/audio/sfx/<nombre>.m4a ─────────
+export type Sfx = 'moneda' | 'acierto' | 'timbre' | 'regalo';
+const SFX_FALLBACK: Record<Sfx, 'ok' | 'soft' | 'win'> = { moneda: 'ok', acierto: 'ok', timbre: 'soft', regalo: 'win' };
+const sfxBuffers = new Map<string, AudioBuffer | null>();
+
+async function sfxBuffer(name: Sfx): Promise<AudioBuffer | null> {
+  if (sfxBuffers.has(name)) return sfxBuffers.get(name)!;
+  try {
+    const res = await fetch(`/audio/sfx/${name}.m4a`);
+    if (!res.ok) throw new Error(String(res.status));
+    const buf = await audio().decodeAudioData(await res.arrayBuffer());
+    sfxBuffers.set(name, buf);
+    return buf;
+  } catch {
+    return null; // sin conexión la primera vez: se usa el tono sintetizado y se reintenta la próxima
+  }
+}
+
+/**
+ * Un efecto corto. Nunca suena con el micrófono abierto: el afinador y las palmas lo oirían.
+ * Si el fichero no está, suena el tono de siempre.
+ */
+export function sfx(name: Sfx, gain = 0.7): void {
+  if (micOpen) return;
+  void sfxBuffer(name).then((buf) => {
+    if (micOpen) return;
+    if (!buf) return chime(SFX_FALLBACK[name]);
+    trace(`efecto ${name}`);
+    if (mode === 'fichero') {
+      playFile(`sfx-${name}`, () => renderSample(buf, 1, buf.duration, gain), 0, (e) => trace(`efecto ${name}: ${e}`));
+      return;
+    }
+    const c = audio();
+    const src = c.createBufferSource();
+    const g = c.createGain();
+    g.gain.value = gain;
+    src.buffer = buf;
+    src.connect(g).connect(master!);
+    src.start();
+  });
+}
+
 // ───────── Voz del gato: grabaciones reales (scripts/sonidos-gato.sh) ─────────
 const CAT = ['miau1', 'miau2', 'miau3', 'miau4', 'miau5', 'ronroneo'];
 const catBuffers = new Map<string, AudioBuffer>();
